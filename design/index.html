@@ -273,14 +273,8 @@ h2{font:normal 30px/1.2 var(--display)}
  header{grid-column:1/-1;grid-template-columns:1fr auto auto}
  main,footer{display:contents;filter:none}
  #space{grid-area:2/1/3/-1;align-self:stretch}
- nav svg,nav b,#library svg{display:none}
- button:hover{background:none;color:white}
- #quick button:after{content:"";position:absolute;bottom:0;left:50%;width:4px;height:4px;border-radius:50%;background:white;opacity:0;transform:translateX(-50%);transition:opacity .45s}
- #quick button[aria-pressed=true]:after{opacity:1;box-shadow:0 0 10px #fffa}
  button:hover{background:none;color:white}
  nav,.tools{padding:0;gap:clamp(22px,2.6vw,52px);background:none;border:0}
- nav button,#library{padding:0;font:500 14px Manrope,sans-serif;color:#aaa}
- nav button[aria-pressed=true],#library.active,nav button:hover,#library:hover{background:none;color:white}
  .tools{margin-left:clamp(22px,2.6vw,52px)}
  #full{min-width:22px;padding:0}
  #progress{grid-area:4/1;justify-self:start;margin:0;width:min(20vw,240px)}
@@ -319,52 +313,26 @@ h2{font:normal 30px/1.2 var(--display)}
 @media(max-width:959px),(max-height:599px){
  .logo{font-size:13px;gap:5px}
  .logo svg{width:27px;height:27px}
- nav svg,#library svg{display:none}
- nav{background:none;border:0}
- nav button[aria-pressed=true],#quick button[aria-pressed=true]{background:none;text-decoration:underline;text-underline-offset:5px}
  h1{font-weight:450}
  #play{background:none;color:white;box-shadow:none;border:1px solid #ffffff80}
 }
 @media(prefers-reduced-motion:reduce){button,header,#quick,.transport,.volume,#timer,.caption{transition:none!important}}
 
 #subtitle{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-.selector{display:flex;align-items:center;position:absolute;left:50%;transform:translateX(-50%);z-index:3}
-#choose{padding:0 10px;gap:8px;color:white;font-size:17px;letter-spacing:-.02em;min-width:112px}
-#choose span svg{width:13px;color:#aaa}
-#choose[aria-expanded=true] svg{transform:rotate(180deg)}
-#previousMode svg,#followingMode svg{width:18px;transform:rotate(90deg)}
-#followingMode svg{transform:rotate(-90deg)}
-#quick{position:absolute;display:none;top:100%;left:50%;transform:translateX(-50%);margin:6px 0;padding:8px;background:#101010;border:1px solid #ffffff1f;border-radius:14px;box-shadow:0 16px 48px #000b;width:215px;max-height:65dvh;overflow:auto;gap:0}
-#quick.expanded{display:block}
-#quick button{display:flex;flex-direction:row;justify-content:start;gap:14px;width:100%;min-height:44px;padding:0 14px;border-radius:8px}
-#quick button:hover,#quick button:focus-visible{background:#ffffff0e;color:white}
-#quick button[aria-pressed=true]:after{content:"";width:5px;height:5px;border-radius:50%;background:white;margin-left:auto}
-#timer{padding:10px 12px}
-#timer svg{width:16px;transform:rotate(-90deg)}
-#modeTitle{max-width:22vw;overflow:hidden;text-overflow:ellipsis}
 @media(min-width:960px) and (min-height:600px){
  header{position:relative}
- #modeTitle{max-width:min(20vw,calc(47vw - 390px))}
- .selector{max-width:40vw}
 }
 @media(max-width:1150px) and (min-width:960px) and (min-height:600px){
  nav,.tools{gap:16px}.tools{margin-left:16px}
- nav button,#library{font-size:13px}
- #modeTitle{max-width:calc(48vw - 340px)}
 }
 @media(max-width:959px),(max-height:599px){
  header{grid-template-columns:1fr auto;row-gap:4px}
- nav{grid-row:1;grid-column:1/-1;justify-self:center;width:auto}
  .tools{grid-column:2;grid-row:1}
- .selector{grid-row:2;grid-column:1/-1;position:relative;left:auto;transform:none;justify-self:center}
- #modeTitle{max-width:60vw}
  .transport{grid-column:2}
  .volume{grid-column:3}
  #progress{grid-column:1;width:100%;margin:0}
 }
 @media(max-width:700px){
- nav{grid-row:2;grid-column:1/-1;gap:24px}
- .selector{grid-row:3}
  .transport,.volume,#progress{grid-column:1/-1;justify-self:center}
  .volume{grid-row:2}
  #progress{grid-row:3;width:180px}
@@ -372,11 +340,6 @@ h2{font:normal 30px/1.2 var(--display)}
 }
 @media(max-height:490px) and (orientation:landscape){
  header{display:flex;gap:4px}
- .selector{order:1}
- #modeTitle{max-width:15vw}
- #choose{min-width:0;font-size:13px}
- #library{font-size:12px}
- nav{gap:0}
  #progress{width:100px}
 }
 
@@ -492,7 +455,6 @@ button:focus-visible,input:focus-visible{outline:1px solid #aaa;outline-offset:3
 .tools svg,.volume svg{width:21px;stroke-width:1.45}
 #stageBounds{pointer-events:none;visibility:hidden}
 :is(#space,#stageBounds){position:absolute;inset:12% 17% 41%;touch-action:none}
-#space canvas{mix-blend-mode:screen}
 #current{top:63%;left:50%;transform:translate(-50%,-50%);font-size:clamp(25px,2.4vw,46px);font-weight:400;letter-spacing:-.02em;line-height:1.3;color:white;text-shadow:0 2px 18px black;padding:6px 32px;display:block}
 #modeTitle{display:block;max-width:75vw;white-space:normal;text-wrap:balance}
 #progress{left:50%;transform:translateX(-50%);top:69%;font-size:12px;color:#ddd;width:170px;text-shadow:0 0 4px black}
@@ -1270,6 +1232,26 @@ body:has(#toast[data-place=mix]:not([hidden])) #next:before{opacity:0}
 #content .toneGrid small{color:inherit;margin:0;font-size:12px;opacity:.65}
 #content .toneGrid button:hover{background:#ffffff16}
 #content .toneGrid button[aria-pressed=true]{color:black;background:#f4f4f4}
+
+/* Match the controls to viewing height, even on ultrawide displays. */
+@media(min-width:1800px) and (min-height:1200px){
+ :root{--ui:1.12}
+ :is(.logo,.tools,.transport,.volume,#allModes,#quickTimer,#progress,#afterSession,#current,#ribbon,#restore,#problem,#toast,dialog){zoom:var(--ui)}
+ body:not(.inSession) :is(#quickTimer,#progress){top:70%}
+ #modeHint{font-size:14px}
+ #ribbon{--slot:74px}
+}
+@media(min-width:2100px) and (min-height:1380px){:root{--ui:1.23}}
+@media(min-width:2500px) and (min-height:1600px){:root{--ui:1.4}}
+@media(min-width:3000px) and (min-height:1900px){:root{--ui:1.65}}
+@media(min-width:3600px) and (min-height:2100px){:root{--ui:1.8}}
+
+/* Isolate the stationary controls so a moving backdrop does not have
+   to blur the entire desktop on every paint. */
+@media(min-width:1800px){
+ body:has(dialog[open]) :is(.logo,.tools,.transport,.volume,#allModes,#quickTimer,#progress,#afterSession,#current,#ribbon){filter:blur(7px)}
+ body dialog:not(#collection)[open]::backdrop,body #collection[open]::backdrop{backdrop-filter:none}
+}
 
 </style>
 <style>
@@ -4493,21 +4475,8 @@ const canvas=$('canvas'),pen=canvas.getContext('2d',{alpha:false}),space=$('#spa
 const {sin,cos,PI,exp}=Math,tau=PI*2
 let width,height,cx,cy,r,dpr,px=0,py=0,tx=0,ty=0,last=0,frame=-1,f0=0,f1=0,f2=0
 const freq=new Uint8Array(1024)
-// A fixed, dithered light field keeps faint contours visible without flicker.
-const halo=document.createElement('canvas')
-halo.width=halo.height=960
-const light=halo.getContext('2d')
-const pixels=light.createImageData(960,960)
-for(let y=0;y<960;y++)for(let x=0;x<960;x++){
- const distance=Math.hypot(x-480,y-480)/480
- const intensity=Math.max(0,1-distance*distance)**3
- const value=8+intensity*(18+12*(Math.random()-.5))
- const offset=4*(y*960+x)
- pixels.data.fill(value,offset,offset+3)
- pixels.data[offset+3]=255
-}
-light.putImageData(pixels,0,0)
 // Keep the drawing scale independent from the full-window gesture surface.
+let covered=false
 const bounds=$('#stageBounds')||space
 let lastNoise=null
 let immersion=0,frostLimit=0,expansion=0
@@ -4530,7 +4499,11 @@ function size(){
  frostLimit=$('#current')?.getBoundingClientRect().top||b.bottom
  cx=b.left+b.width*.5;cy=b.top+b.height*.5
  r=Math.min(b.height*.442,b.width*.321)
+ // Keep the same logical stage and stroke positions in every window.
+ // Only the blurred backdrop or a hidden tab's mirror needs fewer pixels.
  dpr=Math.min(devicePixelRatio,2)
+ if(document.hidden&&r)dpr=Math.min(dpr,window.sonaStage?.mini.density(r)??dpr)
+ else if(covered)dpr=Math.min(dpr,1024/Math.max(width,height))
  const w=Math.round(width*dpr),h=Math.round(height*dpr)
  if(canvas.width!==w)canvas.width=w
  if(canvas.height!==h)canvas.height=h
@@ -4541,6 +4514,7 @@ function size(){
 let resizePending=false
 let scheduledFrame=null
 function requestPaint(){
+ if(document.hidden){window.sonaStage?.mini.wake();return}
  if(scheduledFrame===null)scheduledFrame=requestAnimationFrame(render)
 }
 function invalidateSize(){resizePending=true;requestPaint()}
@@ -4639,6 +4613,10 @@ function sessionClock(i,t,dt){
 }
 function render(now,mirror=false){
  if(!mirror)scheduledFrame=null
+ if(covered&&!document.hidden&&!resizePending&&!mirror&&now-last<64&&identity===mainIndex()&&frame===shape){
+  requestPaint()
+  return
+ }
  if(resizePending){resizePending=false;size()}
  const id=mainIndex(), active=playing&&!loading&&unit?.serial===revision
  const cinema=+(document.body.classList.contains("cinema")||document.body.classList.contains("listening")&&!document.body.classList.contains("keepTime"))
@@ -4691,17 +4669,15 @@ function render(now,mirror=false){
  sparkPeak=Math.max(sparkPeak*exp(-6*dt),Math.min(1,(f2-highFloor)*7))
  shimmer=ease(shimmer,sparkPeak,8)
  advanceFocus(dt,active)
- pen.fillStyle=window.sonaStage?'#000':'#080808'
+ pen.fillStyle='#000'
  pen.fillRect(-cx-1,-cy-1,width+2,height+2)
  if(r<=0)return
  pen.save()
  pen.translate(0,(height*.5-cy)*immersion*immersion*(3-2*immersion))
- const radius=r*(1.94+.06*f0)
  // The visual outro follows the six-second audio fade, including after a resize.
  const remaining=timed()&&limit&&!armed?Math.max(0,deadline-ctx.currentTime):Infinity
  const tail=finished?0:Math.min(1,remaining/6)
  const lastLight=tail*tail*(3-2*tail)
- if(!window.sonaStage)pen.drawImage(halo,-radius,-radius,2*radius,2*radius)
  pen.translate(px*r*.08,py*r*.08)
  pen.scale(r,r)
  pen.strokeStyle=pen.fillStyle='#fff'
@@ -4752,6 +4728,15 @@ function render(now,mirror=false){
  })
  weave.draw()
  pen.restore()
+ window.sonaStage?.mini.mirror()
+ if(covered&&width>=1800&&!document.hidden&&'filter' in pen){
+  pen.save()
+  pen.resetTransform()
+  pen.globalCompositeOperation='copy'
+  pen.filter='blur('+7*dpr+'px)'
+  pen.drawImage(canvas,0,0)
+  pen.restore()
+ }
  window.sonaStage?.draw(now)
 }
 let opacity=1
@@ -4877,7 +4862,7 @@ function instrument(){
   // A small soft mask keeps the title legible without interrupting
   // the lattice across the whole width of the scene.
   if(immersion<1){
-   pen.setTransform(dpr,0,0,dpr,width/2,height*(width<=740&&height>width?.60:.63))
+   pen.setTransform(dpr,0,0,dpr,width*dpr/2,height*dpr*(width<=740&&height>width?.60:.63))
    pen.scale(Math.min(width*.36,Math.max(115,width*.10)),Math.max(42,height*.072))
    const mask=pen.createRadialGradient(0,0,.25,0,0,1)
    mask.addColorStop(0,'#000');mask.addColorStop(1,'#0000')
@@ -7565,7 +7550,16 @@ const pictures=(()=>{
 // No idle animation loop. Only UI state, media and layout changes wake it.
 new MutationObserver(requestPaint).observe(document.body,{attributes:true,attributeFilter:['class']})
 document.addEventListener('fullscreenchange',invalidateSize)
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)invalidateSize()})
+const overlayObserver=new MutationObserver(()=>{
+ const open=!!document.querySelector('dialog[open]')
+ if(covered!==open){covered=open;invalidateSize()}
+})
+for(const panel of document.querySelectorAll('dialog'))overlayObserver.observe(panel,{attributes:true,attributeFilter:['open']})
+document.addEventListener('visibilitychange',()=>{
+ cancelAnimationFrame(scheduledFrame)
+ scheduledFrame=null
+ invalidateSize()
+})
 requestPaint()
 
 </script>
@@ -8288,6 +8282,7 @@ const room=(()=>{
   rest:['Настройка','Отдых','Завершение']
  }
  function progress(){
+  miniPlayer.update()
   checkpoint()
   const active=timed()||sequences.active,time=left(),id=mainIndex()
   body.classList.toggle('inSession',active)
@@ -8531,7 +8526,6 @@ const room=(()=>{
   if(!timed()&&record&&record.g.takes.length===1)$('#next').hidden=true
   progress()
   if(finished&&dlg.open&&view===sessionControls)repaint()
-  miniPlayer.update()
  }
  function failed(){
   clearAction()
@@ -8754,7 +8748,7 @@ const room=(()=>{
    // Grab the visible ruler even if a preset is still easing into place.
    const spacing=step()
    const start=-new DOMMatrixReadOnly(getComputedStyle(ticks).transform).m41/spacing
-   gesture={x:e.clientX,start,spacing,id:e.pointerId,drag:false}
+   gesture={x:e.clientX,start,spacing:spacing*scale.getBoundingClientRect().width/scale.clientWidth,id:e.pointerId,drag:false}
   }
   function drag(x){
    const pos=clamp(gesture.start-(x-gesture.x)/gesture.spacing)
@@ -8778,7 +8772,10 @@ const room=(()=>{
   scale.onpointerup=e=>{
    if(gesture?.id!==e.pointerId)return
    if(gesture.drag)drag(e.clientX)
-   else set(value+(e.clientX-scale.getBoundingClientRect().left-scale.clientWidth/2)/step())
+   else{
+    const box=scale.getBoundingClientRect()
+    set(value+((e.clientX-box.left)/box.width-.5)*scale.clientWidth/step())
+   }
    settle()
   }
   scale.onpointercancel=scale.onlostpointercapture=settle
@@ -8971,20 +8968,29 @@ const miniPlayer=(()=>{
    button.innerHTML=room.icon(playing?'pause':'play')
   }
  }
+ // Use one animation clock. The auxiliary window owns it only when the
+ // main tab is hidden. A paused or reduced-motion scene needs no loop.
+ function wake(){
+  if(!refs||win.closed||refs.pending)return
+  const view=refs
+  view.pending=true
+  win.requestAnimationFrame(()=>{
+   view.pending=false
+   if(view===refs&&document.hidden)render(performance.now())
+  })
+ }
+ function density(radius){
+  if(refs)return Math.max(.1,1.5*Math.min(refs.c.width/3.7,refs.c.height/2.5)/radius)
+ }
  function mirror(){
-  if(!win||win.closed||!refs)return
-  const c=refs.c,d=win.devicePixelRatio
-  const w=Math.round(c.clientWidth*d),h=Math.round(c.clientHeight*d)
-  if(c.width!==w||c.height!==h){c.width=w;c.height=h}
-  if(document.hidden)render(performance.now(),true)
-  if(w&&h&&r){
-   const mid=cy+(height*.5-cy)*immersion*immersion*(3-2*immersion)
-   const k=Math.min(w/(r*3.7),h/(r*2.5))
-   draw.fillStyle='#000'
-   draw.fillRect(0,0,w,h)
-   draw.drawImage(canvas,w/2-cx*k,h/2-mid*k,width*k,height*k)
-  }
-  win.requestAnimationFrame(mirror)
+  if(!refs||win.closed||!r)return
+  const {width:w,height:h}=refs.c
+  if(!w||!h)return
+  const mid=cy+(height*.5-cy)*immersion*immersion*(3-2*immersion)
+  const k=Math.min(w/(r*3.7),h/(r*2.5))
+  draw.fillStyle='#000'
+  draw.fillRect(0,0,w,h)
+  draw.drawImage(canvas,w/2-cx*k,h/2-mid*k,width*k,height*k)
  }
  async function open(){
   if(win&&!win.closed){win.focus();return}
@@ -9009,15 +9015,26 @@ const miniPlayer=(()=>{
   doc.onkeydown=e=>{if(e.code==='Space'){e.preventDefault();if(!e.repeat)refs.button.click()}}
   draw=refs.c.getContext('2d')
   const current=win
-  const timer=win.setInterval(update,500)
+  const fit=()=>{
+   if(current!==win)return
+   const c=refs.c,d=win.devicePixelRatio
+   c.width=Math.round(c.clientWidth*d)
+   c.height=Math.round(c.clientHeight*d)
+   mirror()
+   if(document.hidden)invalidateSize()
+  }
+  const observer=new win.ResizeObserver(fit)
+  observer.observe(refs.c)
+  win.addEventListener('resize',fit)
   win.addEventListener('pagehide',()=>{
-   current.clearInterval(timer)
-   if(win===current){refs=null;win=null}
+   observer.disconnect()
+   current.removeEventListener('resize',fit)
+   if(win===current){refs=null;draw=null;win=null}
   },{once:true})
-  update();mirror()
+  update();fit()
  }
  window.addEventListener('pagehide',()=>win?.close())
- return {open,update}
+ return {open,update,mirror,wake,density}
 })()
 
 </script>
@@ -9051,8 +9068,8 @@ const miniPlayer=(()=>{
   const reveal=()=>{
    const b=el.getBoundingClientRect(),area=rail.getBoundingClientRect()
    hint.textContent=el.getAttribute('aria-label')
-   const pad=hint.offsetWidth/2+4
-   hint.style.left=Math.max(pad,Math.min(area.width-pad,b.x+b.width/2-area.x))+'px'
+   const pad=hint.getBoundingClientRect().width/2+4
+   hint.style.left=Math.max(pad,Math.min(area.width-pad,b.x+b.width/2-area.x))*rail.clientWidth/area.width+'px'
    hint.classList.add('visible')
   }
   if(still||Number(getComputedStyle(hint).opacity)===0)reveal()
@@ -9256,7 +9273,8 @@ const miniPlayer=(()=>{
    if(!shelf.open||!canvas.isConnected)return
    // Match the fitted 12:5 image to device pixels so fine lines survive
    // downsampling even when several canvases share a phone screen.
-   const fit=Math.min(canvas.clientWidth/12,canvas.clientHeight/5)
+   const box=canvas.getBoundingClientRect()
+   const fit=Math.min(box.width/12,box.height/5)
    const next=Math.max(1,Math.round(fit*Math.min(2,devicePixelRatio)))
    if(next!==units){
     units=next
@@ -9431,7 +9449,7 @@ const miniPlayer=(()=>{
   origin=null
  }
  space.onpointercancel=()=>origin=null
- window.sonaStage={...room,continuity,sequences,browse:browseSounds,openInitialMenu,configure(i){
+ window.sonaStage={...room,mini:miniPlayer,continuity,sequences,browse:browseSounds,openInitialMenu,configure(i){
   browseSounds()
   plan(i)
  },draw(){
