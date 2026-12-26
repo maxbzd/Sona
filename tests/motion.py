@@ -11,7 +11,14 @@ with sync_playwright() as pw:
     p.goto(url)
     p.click('#play')
     p.wait_for_function('playing && !loading && unit && energy>.8 && f1>0')
-    p.keyboard.press('ArrowRight')
+    # A loading track must not freeze the outgoing drawing or shrink the stage.
+    before = p.evaluate("""()=>{
+      const start=focusTime
+      document.querySelector('#modes [data-index="1"]').click()
+      return start
+    }""")
+    p.wait_for_function('identity===1 && weights[0]<.8')
+    assert p.evaluate('start=>focusTime>start+.08 && energy>.78',before)
     p.wait_for_function('identity===1 && !loading && clocks[1]>.6 && f1>0')
     p.click('#play')
     p.wait_for_function('energy===0 && entrance===2')

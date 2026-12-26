@@ -8,7 +8,7 @@ function createWeave({smooth,nib,ellipse,line}){
  const dust=id=>id===12||id===13
  let root,buffer,source,target,elapsed,duration,base,progress=1
  let paired=false,folding=false,light=0,initialLight=0,leaving=false
- let direct,shower,held,initialPhases
+ let direct,shower,held,initialPhases,weight=1.11,rapid,anchor
  const rows=id=>[0,1,3,11,33].includes(id)
  // Time of the last entrance stroke in each drawing, in its own local clock.
  const lengths=[.98,1.32,1.46,1.62,1.36,1.32,1.87,1.95,1.95,1.18,1.98,1.92,1.47,1.33,1.94,1.98]
@@ -63,6 +63,14 @@ function createWeave({smooth,nib,ellipse,line}){
   target=to
   base=weights.slice()
   initialPhases=phases.slice()
+  // The last button pressed may have barely drawn a stroke. Carry the
+  // clearest silhouette through a burst, dismiss the other partial layers.
+  rapid=resume&&elapsed<.42
+  anchor=from
+  if(resume&&base[from]<.45){
+   const ink=i=>base[i]*Math.min(1,initialPhases[i]/extent(i))
+   for(const i of horizonModes)if(i!==to&&ink(i)>ink(anchor))anchor=i
+  }
   // Match only drawings that actually share a structure. A page and a
   // tunnel share a vanishing point, a mobile and pendulums share strings.
   paired=!resume&&pair(0,1)
@@ -72,13 +80,14 @@ function createWeave({smooth,nib,ellipse,line}){
   pending=direct
   order=[0,1,2,3,4,5,6,7]
   reverse=[]
-  duration=leaving?.27:resume?1.18:shower?1.72:direct?1.48:1.22+.22*extent(to)
+  duration=leaving?.27:rapid?.88:resume?1.18:shower?1.72:direct?1.48:1.22+.22*extent(to)
   progress=elapsed=0
  }
  function advance(dt){
   if(still)progress=1
   if(progress===1)return false
   progress=Math.min(1,(elapsed+=dt)/duration)
+  if(held)held.p=Math.min(1,held.p+dt/1.72)
   if(leaving)return false
   const p=progress
   if(!direct&&!shower){
@@ -86,16 +95,19 @@ function createWeave({smooth,nib,ellipse,line}){
    // Retarget from the visible strokes and opacity, even on a fast reversal.
    const opening=extent(target)
    const fast=opening<1.5
-   const arrive=smooth(p/(fast?.63:.59))
-   const release=smooth(p/(fast?.79:.86))
+   const arrive=smooth(p/(rapid?.46:fast?.63:.59))
+   const release=rapid?smooth((p-.11)/.61):smooth(p/(fast?.79:.86))
+   const clear=smooth(p/(rapid?.39:.48))
    for(let i=0;i<base.length;i++){
     if(i===target||!base[i])continue
-    weights[i]=base[i]*(1-release)
+    weights[i]=base[i]*(1-(i===anchor?release:clear))
     const end=extent(i)
     const retreat=i===6?.28:i===8?.48:.37
-    phases[i]=Math.min(initialPhases[i],end)*(1-retreat*smooth(p/.82))
+    const phase=Math.min(initialPhases[i],end)
+    const finish=rapid&&i===anchor?Math.min(end-phase,elapsed):0
+    phases[i]=(phase+finish)*(1-retreat*(rapid?release:smooth(p/.82)))
    }
-   const u=fast?Math.max(0,(p-.07)/.93):p
+   const u=rapid?p+.28*p*(1-p):fast?Math.max(0,(p-.07)/.93):p
    const time=opening*u*(1.4-.4*u)
    const previous=base[target]>.001?initialPhases[target]:0
    // Reversing a click completes the unfinished drawing without restarting it.
@@ -136,21 +148,28 @@ function createWeave({smooth,nib,ellipse,line}){
  // One horizontal sweep joins aligned strokes. The seam on each half of
  // the lattice and each quarter of a thread uses the same position clock.
  function join(p){
-  light=.61*smooth(p/.34)*smooth((1-p)/.36)
+  const page=source===3||target===3
+  // Two long strands lose most of their length while curling into petals.
+  // Keep ink concentrated at the fold, taper it off at either end.
+  const fold=folding?smooth(1-Math.abs(p-(target===6?.55:.45))/.235):0
+  weight=1.11+.5*fold
+  const strength=folding?.64+.34*fold:page?.74:.61
+  light=strength*smooth(p/.34)*smooth((1-p)/.36)
   for(let i=0;i<8;i++){
    const a=start[i],b=end[order[i]],curve=pose[i],side=i<4?-1:1
    for(let j=0;j<=count;j++){
     const k=j*2,u=j/count,m=reverse[i]?2*count-k:k
     const v=folding?(i%4+u)/4:paired?(i%2+u)/2:u
-    const q=smooth((p-.058-.105*(folding?Math.abs(2*v-1):v))/.779)
+    const q=folding?smooth((p-.077-.045*Math.abs(2*v-1))/.8):
+     page?smooth((p-.17-.04*v)/.62):smooth((p-.058-.105*v)/.779)
     if(folding){
      // Relax the winding in the silk before opening the two sides
      // of the flower. The petal rows follow a single outward breath.
      const t=target===6?q:1-q,thread=target===6?a:b,flower=target===6?b:a
-     const open=smooth((t-.35)/.65),bow=sin(PI*t)**2
-     curve[k]=thread[k]*(1-smooth(t/.89))+flower[k]*open
-     curve[k+1]=thread[k+1]*(1-smooth(t/.59))+flower[k+1]*open+
-      side*bow*(.15+.17*sin(PI*v)**2+.07*sin(PI*u)**2)
+     const open=smooth((t-.41)/.59),bow=sin(PI*t)**2
+     curve[k]=thread[k]*(1-smooth(t))+flower[k]*open
+     curve[k+1]=thread[k+1]*(1-smooth(t/.78))+flower[k+1]*open+
+      side*bow*(.045+.51*sin(PI*v)**2)
     }else{
      curve[k]=mix(a[k],b[m],q)
      curve[k+1]=mix(a[k+1],b[m+1],q)+side*.104*sin(PI*q)*sin(PI*v)**2
@@ -167,7 +186,7 @@ function createWeave({smooth,nib,ellipse,line}){
     pen.lineTo(curve[k],curve[k+1])
     if(k&&k%12===0)length+=Math.hypot(curve[k]-curve[k-12],curve[k+1]-curve[k-11])
    }
-   stroke(light*Math.min(1,2.24/Math.max(1,length)),1.11)
+   stroke(light*Math.min(1,2.24/Math.max(1,length)),weight)
   }
  }
  function rain(p,down,sky,fade=1){

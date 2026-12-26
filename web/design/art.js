@@ -60,6 +60,8 @@ space.onpointermove=e=>{tx=(e.clientX-cx)/width;ty=(e.clientY-cy)/height}
 space.onpointerleave=()=>{tx=ty=0}
 const weights=titles.map((_,i)=>+(i===0)), clocks=titles.map(()=>0)
 const phases=titles.map(()=>2)
+const velocity=titles.map(()=>0), drift=titles.map(()=>0), afterglow=titles.map(()=>1)
+let handoff=0
 let entrance=2, entering=2, sparkPeak=0, shimmer=0, highFloor=0
 let identity=-1, energy=0, wasStill=false
 function band(a,b){
@@ -71,11 +73,14 @@ function band(a,b){
 // frames across subsequent paints without changing a scene's time scale.
 let cadence=0, debt=0
 function frameTime(now){
- const elapsed=Math.max(0,(now-last)/1000)
+ // Preserve the cadence on a busy display. Only discard time after a
+ // real suspension, and cap a late paint so it can't skip a whole gesture.
+ const gap=Math.max(0,(now-last)/1000)
+ const elapsed=Math.min(gap,.15)
  last=now
- if(!cadence||elapsed>.15){
+ if(!cadence||gap>.5){
   debt=0
-  cadence=elapsed>.15||!elapsed?1/60:elapsed
+  cadence=gap>.15||!elapsed?1/60:elapsed
   return cadence
  }
  cadence+=(elapsed-cadence)*.15
@@ -164,6 +169,7 @@ function render(now,mirror=false){
  const dt=frameTime(now)
  // Mode changes share their outlines. Scenarios keep their timed entrances.
  if(id!==identity){
+  handoff=0
   weave.begin(identity,id)
   if(id===12&&window.moonLake&&weights[id]<.001)clocks[id]=0
   if(identity===-1){weights.fill(0);weights[id]=1}
@@ -176,10 +182,17 @@ function render(now,mirror=false){
  const ease=(a,b,k)=>still||Math.abs(a-b)<.001?b:b+(a-b)*exp(-dt*k)
  immersion=still?cinema:Math.min(1,Math.max(0,immersion+(cinema?1:-1)*dt/.84))
  expansion=ease(expansion,target,4.8)
- energy=ease(energy,active?1:0,active?3.6:5)
+ // Loading the next mix is not a pause. Keep the scale of a playing scene.
+ const carrying=playing&&loading&&energy>0
+ if(!carrying)energy=ease(energy,active?1:0,active?3.6:5)
  // Keep the previous silhouette visible while the first strokes of a new phase arrive.
  const blend=window.sonaStage?.sequences?.focus?2.75:5
- if(!weaving)for(let i=0;i<weights.length;i++)weights[i]=ease(weights[i],+(id===i),blend)
+ handoff+=dt
+ if(!weaving)for(let i=0;i<weights.length;i++){
+  // Leave space for the first strokes, then clear the old score completely.
+  const rate=i===id?blend:Math.min(10,blend*2*handoff)
+  weights[i]=ease(weights[i],+(id===i),rate)
+ }
  if(analysis&&active&&!still)analysis.getByteFrequencyData(freq)
  else freq.fill(0)
  f0=ease(f0,band(1,7),5);f1=ease(f1,band(8,44),4);f2=ease(f2,band(45,310),6)
@@ -207,10 +220,13 @@ function render(now,mirror=false){
  pictures.forEach((draw,i)=>{
   if(weights[i]<.001)return
   weave.capture(i)
-  if(i===id)phases[i]=entrance
+  if(i===id){
+   phases[i]=entrance
+   drift[i]=0
+   afterglow[i]=window.sonaStage&&sessionArt[i] ? .18+.82*lastLight : 1
+  }
   entering=phases[i]
-  opacity=weights[i]*(i===id?.28+.72*Math.min(1,entering*3):1)
-  if(window.sonaStage&&sessionArt[i]&&i===id)opacity*=.18+.82*lastLight
+  opacity=weights[i]*afterglow[i]*(.28+.72*Math.min(1,entering*3))
   pen.save()
   const locked=i===solfeggio.id||sessionArt[i]||i===1||i===2||i===3||i===6||i===7||i===8||i===9||i===10||i===11||i===13||i===14||i===15
   const zoom=sceneScale(i)*(locked?1:.83+.15*energy+(i===0?0:.025*f0))
@@ -219,14 +235,28 @@ function render(now,mirror=false){
   // the elapsed-time clock of a timed recording.
   const coast=window.sonaStage&&!timed()&&unit&&!finished?Math.max(0,(energy-.43)/.57):0
   const step=still||i!==id?0:active?dt:dt*coast
-  if(sessionArt[i]){
-   if(i===id&&i===18&&(finished||window.sonaStage?.sequences?.done))clocks[i]=record.minutes*60
+  const previous=clocks[i]
+  if(i===9&&(!active||i!==id))cueTarget=null
+  if(i!==id){
+   // Let visible strokes drift to rest without following the next track.
+   // Timed sessions use a display offset only, never shift their deadline.
+   velocity[i]*=exp(-dt*2.1)
+   if(sessionArt[i])drift[i]+=velocity[i]*dt
+   else{
+    clocks[i]+=velocity[i]*dt
+    if(i===0)focusTime+=velocity[i]*dt
+   }
+  }
+  else if(sessionArt[i]){
+   if(i===18&&(finished||window.sonaStage?.sequences?.done))clocks[i]=record.minutes*60
    else if(step)clocks[i]=sessionClock(i,clocks[i],step)
   }
-  else if(step&&i===9)clocks[i]=courseClock(clocks[i],step)
+  else if(step&&i===9&&active)clocks[i]=courseClock(clocks[i],step)
   else if(step&&i===8)clocks[i]+=step*(1+.045*f1)
   else if(step)clocks[i]+=step*(locked||(i===12&&window.moonLake)?1:1+.09*f1+.16*accent)
-  if(locked)draw(clocks[i],step)
+  if(i===id&&dt)velocity[i]=Math.min(1.4,Math.max(0,(clocks[i]-previous)/dt))
+  if(i===0&&i===id&&!active)focusTime+=step
+  if(locked)draw(clocks[i]+drift[i],step)
   else draw(clocks[i])
   pen.restore()
  })
@@ -2557,7 +2587,7 @@ const pictures=(()=>{
   const target=silks[record?.i===11?record.t.n-1:0]||silks[0]
   // Blend ripple fields themselves. Sweeping the frequency would send
   // a fast phase jump across the edges of the sheet.
-  const blend=!silk.values||!dt?1:1-exp(-dt*3)
+  const blend=mainIndex()!==11?0:!silk.values||!dt?1:1-exp(-dt*3)
   const ripples=[]
   for(let i=0;i<silks.length;i++){
    const weight=rippleWeights[i]+=blend*(+(silks[i]===target)-rippleWeights[i])

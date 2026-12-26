@@ -85,7 +85,7 @@ with sync_playwright() as pw:
         for(let k=0;k<rgba.length;k+=4)sum+=rgba[k]
         return sum
       }
-      for(const id of [1,33,1,12,0]){
+      for(const id of [1,33,1,6,1,12,0,3,0]){
         const pair=identity+'>'+id, samples=[light()]
         choose(id)
         do{
@@ -117,6 +117,17 @@ with sync_playwright() as pw:
         step(45);step();step()
         check(weave.active,'interrupted transition')
       }
+      // A burst of clicks used to leave only an almost invisible grid.
+      for(const i of [2,6,3,7,15,11,10,2,4,8,14,12,13,12,6,3]){
+        choose(i)
+        step(108);step(108)
+        check(Math.max(...weights)>.35&&light()>1100,'lost all layers on burst')
+      }
+      // Late frames shouldn't turn a 1.5 s transition into a ten-second wait.
+      choose(0)
+      for(let n=0;n<10;n++)render(time+=190,true)
+      check(!weave.active,'slow display stalled')
+      choose(33);step(75)
       still=true;step()
       check(!weave.active&&weights[33]===1,'motion preference ignored')
       selectMode(12,false);step()
