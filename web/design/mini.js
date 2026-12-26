@@ -16,20 +16,29 @@ const miniPlayer=(()=>{
    button.innerHTML=room.icon(playing?'pause':'play')
   }
  }
+ // Use one animation clock. The auxiliary window owns it only when the
+ // main tab is hidden. A paused or reduced-motion scene needs no loop.
+ function wake(){
+  if(!refs||win.closed||refs.pending)return
+  const view=refs
+  view.pending=true
+  win.requestAnimationFrame(()=>{
+   view.pending=false
+   if(view===refs&&document.hidden)render(performance.now())
+  })
+ }
+ function density(radius){
+  if(refs)return Math.max(.1,1.5*Math.min(refs.c.width/3.7,refs.c.height/2.5)/radius)
+ }
  function mirror(){
-  if(!win||win.closed||!refs)return
-  const c=refs.c,d=win.devicePixelRatio
-  const w=Math.round(c.clientWidth*d),h=Math.round(c.clientHeight*d)
-  if(c.width!==w||c.height!==h){c.width=w;c.height=h}
-  if(document.hidden)render(performance.now(),true)
-  if(w&&h&&r){
-   const mid=cy+(height*.5-cy)*immersion*immersion*(3-2*immersion)
-   const k=Math.min(w/(r*3.7),h/(r*2.5))
-   draw.fillStyle='#000'
-   draw.fillRect(0,0,w,h)
-   draw.drawImage(canvas,w/2-cx*k,h/2-mid*k,width*k,height*k)
-  }
-  win.requestAnimationFrame(mirror)
+  if(!refs||win.closed||!r)return
+  const {width:w,height:h}=refs.c
+  if(!w||!h)return
+  const mid=cy+(height*.5-cy)*immersion*immersion*(3-2*immersion)
+  const k=Math.min(w/(r*3.7),h/(r*2.5))
+  draw.fillStyle='#000'
+  draw.fillRect(0,0,w,h)
+  draw.drawImage(canvas,w/2-cx*k,h/2-mid*k,width*k,height*k)
  }
  async function open(){
   if(win&&!win.closed){win.focus();return}
@@ -54,13 +63,24 @@ const miniPlayer=(()=>{
   doc.onkeydown=e=>{if(e.code==='Space'){e.preventDefault();if(!e.repeat)refs.button.click()}}
   draw=refs.c.getContext('2d')
   const current=win
-  const timer=win.setInterval(update,500)
+  const fit=()=>{
+   if(current!==win)return
+   const c=refs.c,d=win.devicePixelRatio
+   c.width=Math.round(c.clientWidth*d)
+   c.height=Math.round(c.clientHeight*d)
+   mirror()
+   if(document.hidden)invalidateSize()
+  }
+  const observer=new win.ResizeObserver(fit)
+  observer.observe(refs.c)
+  win.addEventListener('resize',fit)
   win.addEventListener('pagehide',()=>{
-   current.clearInterval(timer)
-   if(win===current){refs=null;win=null}
+   observer.disconnect()
+   current.removeEventListener('resize',fit)
+   if(win===current){refs=null;draw=null;win=null}
   },{once:true})
-  update();mirror()
+  update();fit()
  }
  window.addEventListener('pagehide',()=>win?.close())
- return {open,update}
+ return {open,update,mirror,wake,density}
 })()

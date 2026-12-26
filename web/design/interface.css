@@ -469,3 +469,23 @@ body:has(#toast[data-place=mix]:not([hidden])) #next:before{opacity:0}
 #content .toneGrid small{color:inherit;margin:0;font-size:12px;opacity:.65}
 #content .toneGrid button:hover{background:#ffffff16}
 #content .toneGrid button[aria-pressed=true]{color:black;background:#f4f4f4}
+
+/* Match the controls to viewing height, even on ultrawide displays. */
+@media(min-width:1800px) and (min-height:1200px){
+ :root{--ui:1.12}
+ :is(.logo,.tools,.transport,.volume,#allModes,#quickTimer,#progress,#afterSession,#current,#ribbon,#restore,#problem,#toast,dialog){zoom:var(--ui)}
+ body:not(.inSession) :is(#quickTimer,#progress){top:70%}
+ #modeHint{font-size:14px}
+ #ribbon{--slot:74px}
+}
+@media(min-width:2100px) and (min-height:1380px){:root{--ui:1.23}}
+@media(min-width:2500px) and (min-height:1600px){:root{--ui:1.4}}
+@media(min-width:3000px) and (min-height:1900px){:root{--ui:1.65}}
+@media(min-width:3600px) and (min-height:2100px){:root{--ui:1.8}}
+
+/* Isolate the stationary controls so a moving backdrop does not have
+   to blur the entire desktop on every paint. */
+@media(min-width:1800px){
+ body:has(dialog[open]) :is(.logo,.tools,.transport,.volume,#allModes,#quickTimer,#progress,#afterSession,#current,#ribbon){filter:blur(7px)}
+ body dialog:not(#collection)[open]::backdrop,body #collection[open]::backdrop{backdrop-filter:none}
+}

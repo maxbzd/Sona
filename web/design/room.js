@@ -39,6 +39,7 @@ const room=(()=>{
   rest:['Настройка','Отдых','Завершение']
  }
  function progress(){
+  miniPlayer.update()
   checkpoint()
   const active=timed()||sequences.active,time=left(),id=mainIndex()
   body.classList.toggle('inSession',active)
@@ -282,7 +283,6 @@ const room=(()=>{
   if(!timed()&&record&&record.g.takes.length===1)$('#next').hidden=true
   progress()
   if(finished&&dlg.open&&view===sessionControls)repaint()
-  miniPlayer.update()
  }
  function failed(){
   clearAction()
@@ -505,7 +505,7 @@ const room=(()=>{
    // Grab the visible ruler even if a preset is still easing into place.
    const spacing=step()
    const start=-new DOMMatrixReadOnly(getComputedStyle(ticks).transform).m41/spacing
-   gesture={x:e.clientX,start,spacing,id:e.pointerId,drag:false}
+   gesture={x:e.clientX,start,spacing:spacing*scale.getBoundingClientRect().width/scale.clientWidth,id:e.pointerId,drag:false}
   }
   function drag(x){
    const pos=clamp(gesture.start-(x-gesture.x)/gesture.spacing)
@@ -529,7 +529,10 @@ const room=(()=>{
   scale.onpointerup=e=>{
    if(gesture?.id!==e.pointerId)return
    if(gesture.drag)drag(e.clientX)
-   else set(value+(e.clientX-scale.getBoundingClientRect().left-scale.clientWidth/2)/step())
+   else{
+    const box=scale.getBoundingClientRect()
+    set(value+((e.clientX-box.left)/box.width-.5)*scale.clientWidth/step())
+   }
    settle()
   }
   scale.onpointercancel=scale.onlostpointercapture=settle

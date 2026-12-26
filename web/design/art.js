@@ -3,21 +3,8 @@ const canvas=$('canvas'),pen=canvas.getContext('2d',{alpha:false}),space=$('#spa
 const {sin,cos,PI,exp}=Math,tau=PI*2
 let width,height,cx,cy,r,dpr,px=0,py=0,tx=0,ty=0,last=0,frame=-1,f0=0,f1=0,f2=0
 const freq=new Uint8Array(1024)
-// A fixed, dithered light field keeps faint contours visible without flicker.
-const halo=document.createElement('canvas')
-halo.width=halo.height=960
-const light=halo.getContext('2d')
-const pixels=light.createImageData(960,960)
-for(let y=0;y<960;y++)for(let x=0;x<960;x++){
- const distance=Math.hypot(x-480,y-480)/480
- const intensity=Math.max(0,1-distance*distance)**3
- const value=8+intensity*(18+12*(Math.random()-.5))
- const offset=4*(y*960+x)
- pixels.data.fill(value,offset,offset+3)
- pixels.data[offset+3]=255
-}
-light.putImageData(pixels,0,0)
 // Keep the drawing scale independent from the full-window gesture surface.
+let covered=false
 const bounds=$('#stageBounds')||space
 let lastNoise=null
 let immersion=0,frostLimit=0,expansion=0
@@ -40,7 +27,11 @@ function size(){
  frostLimit=$('#current')?.getBoundingClientRect().top||b.bottom
  cx=b.left+b.width*.5;cy=b.top+b.height*.5
  r=Math.min(b.height*.442,b.width*.321)
+ // Keep the same logical stage and stroke positions in every window.
+ // Only the blurred backdrop or a hidden tab's mirror needs fewer pixels.
  dpr=Math.min(devicePixelRatio,2)
+ if(document.hidden&&r)dpr=Math.min(dpr,window.sonaStage?.mini.density(r)??dpr)
+ else if(covered)dpr=Math.min(dpr,1024/Math.max(width,height))
  const w=Math.round(width*dpr),h=Math.round(height*dpr)
  if(canvas.width!==w)canvas.width=w
  if(canvas.height!==h)canvas.height=h
@@ -51,6 +42,7 @@ function size(){
 let resizePending=false
 let scheduledFrame=null
 function requestPaint(){
+ if(document.hidden){window.sonaStage?.mini.wake();return}
  if(scheduledFrame===null)scheduledFrame=requestAnimationFrame(render)
 }
 function invalidateSize(){resizePending=true;requestPaint()}
@@ -149,6 +141,10 @@ function sessionClock(i,t,dt){
 }
 function render(now,mirror=false){
  if(!mirror)scheduledFrame=null
+ if(covered&&!document.hidden&&!resizePending&&!mirror&&now-last<64&&identity===mainIndex()&&frame===shape){
+  requestPaint()
+  return
+ }
  if(resizePending){resizePending=false;size()}
  const id=mainIndex(), active=playing&&!loading&&unit?.serial===revision
  const cinema=+(document.body.classList.contains("cinema")||document.body.classList.contains("listening")&&!document.body.classList.contains("keepTime"))
@@ -201,17 +197,15 @@ function render(now,mirror=false){
  sparkPeak=Math.max(sparkPeak*exp(-6*dt),Math.min(1,(f2-highFloor)*7))
  shimmer=ease(shimmer,sparkPeak,8)
  advanceFocus(dt,active)
- pen.fillStyle=window.sonaStage?'#000':'#080808'
+ pen.fillStyle='#000'
  pen.fillRect(-cx-1,-cy-1,width+2,height+2)
  if(r<=0)return
  pen.save()
  pen.translate(0,(height*.5-cy)*immersion*immersion*(3-2*immersion))
- const radius=r*(1.94+.06*f0)
  // The visual outro follows the six-second audio fade, including after a resize.
  const remaining=timed()&&limit&&!armed?Math.max(0,deadline-ctx.currentTime):Infinity
  const tail=finished?0:Math.min(1,remaining/6)
  const lastLight=tail*tail*(3-2*tail)
- if(!window.sonaStage)pen.drawImage(halo,-radius,-radius,2*radius,2*radius)
  pen.translate(px*r*.08,py*r*.08)
  pen.scale(r,r)
  pen.strokeStyle=pen.fillStyle='#fff'
@@ -262,6 +256,15 @@ function render(now,mirror=false){
  })
  weave.draw()
  pen.restore()
+ window.sonaStage?.mini.mirror()
+ if(covered&&width>=1800&&!document.hidden&&'filter' in pen){
+  pen.save()
+  pen.resetTransform()
+  pen.globalCompositeOperation='copy'
+  pen.filter='blur('+7*dpr+'px)'
+  pen.drawImage(canvas,0,0)
+  pen.restore()
+ }
  window.sonaStage?.draw(now)
 }
 let opacity=1
@@ -387,7 +390,7 @@ function instrument(){
   // A small soft mask keeps the title legible without interrupting
   // the lattice across the whole width of the scene.
   if(immersion<1){
-   pen.setTransform(dpr,0,0,dpr,width/2,height*(width<=740&&height>width?.60:.63))
+   pen.setTransform(dpr,0,0,dpr,width*dpr/2,height*dpr*(width<=740&&height>width?.60:.63))
    pen.scale(Math.min(width*.36,Math.max(115,width*.10)),Math.max(42,height*.072))
    const mask=pen.createRadialGradient(0,0,.25,0,0,1)
    mask.addColorStop(0,'#000');mask.addColorStop(1,'#0000')
@@ -3075,5 +3078,14 @@ const pictures=(()=>{
 // No idle animation loop. Only UI state, media and layout changes wake it.
 new MutationObserver(requestPaint).observe(document.body,{attributes:true,attributeFilter:['class']})
 document.addEventListener('fullscreenchange',invalidateSize)
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)invalidateSize()})
+const overlayObserver=new MutationObserver(()=>{
+ const open=!!document.querySelector('dialog[open]')
+ if(covered!==open){covered=open;invalidateSize()}
+})
+for(const panel of document.querySelectorAll('dialog'))overlayObserver.observe(panel,{attributes:true,attributeFilter:['open']})
+document.addEventListener('visibilitychange',()=>{
+ cancelAnimationFrame(scheduledFrame)
+ scheduledFrame=null
+ invalidateSize()
+})
 requestPaint()

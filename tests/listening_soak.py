@@ -8,20 +8,44 @@ from playwright.sync_api import sync_playwright
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--minutes', type=float, default=180)
 parser.add_argument('--interval', type=float, default=30, help='Seconds between samples')
+parser.add_argument('--width', type=int, default=1366)
+parser.add_argument('--height', type=int, default=768)
 parser.add_argument('--url', default='http://localhost:3000/design/?mode=0')
 args = parser.parse_args()
+if min(args.width, args.height) <= 0:
+    parser.error('Viewport dimensions must be positive')
 if args.minutes <= 0 or args.interval <= 0:
     parser.error('Duration and sampling interval must be positive')
 
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path='/usr/bin/chromium',
                                  args=['--no-sandbox', '--mute-audio'])
-    page = browser.new_page(viewport={'width': 1366, 'height': 768})
+    page = browser.new_page(viewport={'width': args.width, 'height': args.height})
     errors = []
     page.on('pageerror', lambda error: errors.append(str(error)))
     page.goto(args.url)
     page.click('#play')
     page.wait_for_function('playing && !!unit && !loading')
+    # Count completed scene draws, not browser callbacks or compositor refreshes.
+    # Keep only the counters for the current sample even in overnight runs.
+    page.evaluate('''() => {
+        const draw = window.sonaStage.draw
+        let count = 0, gap = 0, last = performance.now(), start = last
+        window.sonaStage.draw = function (...args) {
+            draw.apply(this, args)
+            const now = performance.now()
+            gap = Math.max(gap, now - last)
+            last = now
+            count++
+        }
+        window.readDrawStats = () => {
+            const now = performance.now()
+            const sample = [count * 1000 / (now - start), Math.max(gap, now - last)]
+            start = now
+            count = gap = 0
+            return sample
+        }
+    }''')
     app = browser.new_browser_cdp_session()
     tab = page.context.new_cdp_session(page)
     tab.send('Performance.enable')
@@ -33,14 +57,15 @@ with sync_playwright() as pw:
     # CDP reports process CPU seconds. GPU process CPU is not hardware GPU load.
     writer = csv.writer(sys.stdout)
     writer.writerow(['wall_s', 'audio_s', 'cpu_cores', 'gpu_process_cpu_cores',
-                     'js_heap_mib', 'dom_nodes', 'sources', 'cached_clips'])
+                     'js_heap_mib', 'dom_nodes', 'sources', 'cached_clips',
+                     'scene_fps', 'longest_draw_gap_ms'])
     prev = cpu_times()
     start = last = time.monotonic()
     audio = page.evaluate('ctx.currentTime')
     while last < start + args.minutes * 60:
         page.wait_for_timeout(min(args.interval, start + args.minutes * 60 - last) * 1000)
         data = page.evaluate('''() => [ctx.currentTime, ctx.state, playing,
-            unit?.sources.length, cache.size]''')
+            unit?.sources.length, cache.size, ...window.readDrawStats()]''')
         now = time.monotonic()
         current = cpu_times()
         delta = [(kind, (t - prev[pid][1]) / (now - last))
@@ -49,7 +74,8 @@ with sync_playwright() as pw:
         writer.writerow([round(now-start, 2), round(data[0], 2),
                          round(sum(c for _, c in delta), 3),
                          round(sum(c for kind, c in delta if kind == 'GPU'), 3),
-                         round(metrics['JSHeapUsedSize']/2**20, 2), metrics['Nodes'], *data[3:]])
+                         round(metrics['JSHeapUsedSize']/2**20, 2), metrics['Nodes'], *data[3:5],
+                         round(data[5], 2), round(data[6], 2)])
         sys.stdout.flush()
         assert not errors, errors
         assert data[1] == 'running' and data[2] and data[3], data

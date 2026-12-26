@@ -82,6 +82,7 @@ python3 tests/switching.py
 python3 tests/motion.py
 python3 tests/shapes.py
 python3 tests/cinema.py
+python3 tests/desktop.py
 python3 tests/ribbon.py
 python3 tests/moon.py
 python3 tests/entrance.py
@@ -96,7 +97,7 @@ python3 tools/pack-studio.py
 
 Браузерные тесты требуют запущенного сервера, Python Playwright и Chromium в `/usr/bin/chromium`. Сборка создаёт автономный HTML для Chrome и ZIP с обоими интерфейсами. Веб-версия удобнее для медленных соединений.
 
-Для трёхчасовой проверки непрерывного воспроизведения запустите `python3 tests/listening_soak.py --minutes 180 > listening.csv`. В отчёте будут время аудио, загрузка CPU, память JavaScript и количество узлов DOM. Столбец `gpu_process_cpu_cores` показывает затраты процессорного времени на графический процесс Chromium. Для замера нагрузки на саму видеокарту нужен системный монитор.
+Для трёхчасовой проверки непрерывного воспроизведения запустите `python3 tests/listening_soak.py --minutes 180 > listening.csv`. В отчёте будут время аудио, загрузка CPU, память JavaScript и количество узлов DOM. Для восьмичасового прогона в Full HD задайте `--minutes 480 --width 1920 --height 1080`. Столбцы `scene_fps` и `longest_draw_gap_ms` показывают частоту отрисовки сцены и максимальную паузу между кадрами в миллисекундах. Они не измеряют частоту обновления монитора. Столбец `gpu_process_cpu_cores` показывает затраты процессорного времени на графический процесс Chromium. Для замера нагрузки на саму видеокарту нужен системный монитор.
 
 Для экспорта повторяемого сеанса выполните `node tools/audio/plan.cjs`, затем `python3 tools/audio/render.py`. Для пересчёта коэффициентов по замерам в `analysis/` выполните `python3 tools/audio/balance.py` и `python3 tools/audio/joins.py`. Для повторного анализа полных оригиналов в measure.py и profile.py требуются отдельные записи в Focus-hour/raw. Рабочая библиотека плеера включена в репозиторий.
 

@@ -27,8 +27,8 @@
   const reveal=()=>{
    const b=el.getBoundingClientRect(),area=rail.getBoundingClientRect()
    hint.textContent=el.getAttribute('aria-label')
-   const pad=hint.offsetWidth/2+4
-   hint.style.left=Math.max(pad,Math.min(area.width-pad,b.x+b.width/2-area.x))+'px'
+   const pad=hint.getBoundingClientRect().width/2+4
+   hint.style.left=Math.max(pad,Math.min(area.width-pad,b.x+b.width/2-area.x))*rail.clientWidth/area.width+'px'
    hint.classList.add('visible')
   }
   if(still||Number(getComputedStyle(hint).opacity)===0)reveal()
@@ -232,7 +232,8 @@
    if(!shelf.open||!canvas.isConnected)return
    // Match the fitted 12:5 image to device pixels so fine lines survive
    // downsampling even when several canvases share a phone screen.
-   const fit=Math.min(canvas.clientWidth/12,canvas.clientHeight/5)
+   const box=canvas.getBoundingClientRect()
+   const fit=Math.min(box.width/12,box.height/5)
    const next=Math.max(1,Math.round(fit*Math.min(2,devicePixelRatio)))
    if(next!==units){
     units=next
@@ -407,7 +408,7 @@
   origin=null
  }
  space.onpointercancel=()=>origin=null
- window.sonaStage={...room,continuity,sequences,browse:browseSounds,openInitialMenu,configure(i){
+ window.sonaStage={...room,mini:miniPlayer,continuity,sequences,browse:browseSounds,openInitialMenu,configure(i){
   browseSounds()
   plan(i)
  },draw(){
