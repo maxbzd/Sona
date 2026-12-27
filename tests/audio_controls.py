@@ -1,4 +1,5 @@
 """Measure gain discontinuities at an exact audio frame without saving any sound."""
+import math
 import sys
 from playwright.sync_api import sync_playwright
 
@@ -9,7 +10,7 @@ with sync_playwright() as pw:
     page = browser.new_page(reduced_motion='reduce')
     page.goto(url)
     errors = []
-    page.on('pageerror', lambda e: errors.append(str(e)))
+    page.on('pageerror', lambda e: errors.append(e.stack))
     for rate in (44100, 48000):
         # Constant input isolates the envelope from the slope of a waveform.
         result = page.evaluate("""async sr=>{
@@ -21,7 +22,7 @@ with sync_playwright() as pw:
             cutoff=ctx.createGain()
             const u={bus:ctx.createGain(),sources:[source]}
             source.connect(u.bus).connect(cutoff).connect(ctx.destination)
-            limit=1;record={i:16,session:true}
+            limit=1;record={i:16,g:groups[16],session:true,minutes:1}
             if(action==='cancel'||action==='extend'){
               cutoff.gain.setValueAtTime(1,0)
               cutoff.gain.linearRampToValueAtTime(0,3)
@@ -52,6 +53,8 @@ with sync_playwright() as pw:
                 assert abs(before-1/6) < .001 and abs(settled-.5) < .0001
             elif action == 'resume':
                 assert abs(settled-.41) < .0001
+            elif action == 'blend':
+                assert abs(settled - before * math.cos(math.pi / (2 * 1.24))) < .0003
             else:
                 assert 0 < settled < .1
     page.reload()

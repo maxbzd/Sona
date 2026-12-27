@@ -888,10 +888,15 @@ async function landscape(u,items,signal,prepared){
    const curve=prior.joins[items.indexOf(item)][1]
    input.gain.setValueCurveAtTime(Float32Array.from(curve),at,overlap)
   }
-  // A fractional start can produce one sample before the gain curve begins.
-  fade.gain.value=0
-  const attack=!prior&&unit?1.2:sleep&&item.start===0?1:overlap/2
-  fade.gain.setValueCurveAtTime(fadeIn,at,prior?overlap:attack)
+  if(!prior&&unit){
+   // The bus handles the handoff so a second skip can interrupt this fade.
+   u.mixAt=at
+  }else{
+   // A fractional start can produce one sample before the gain curve begins.
+   fade.gain.value=0
+   const attack=sleep&&item.start===0?1:overlap/2
+   fade.gain.setValueCurveAtTime(fadeIn,at,prior?overlap:attack)
+  }
   fade.gain.setValueCurveAtTime(fadeOut,at+step,overlap)
   const ready=startTake(u,take,volume,at,item.offset??.15,step+overlap)
   ready?.catch(()=>loadingFailed(u))

@@ -401,14 +401,13 @@ async function sessionSound(u,item,prepared){
  src.connect(u.bus);u.sources.push(src)
  src.start(0,position(t,{data,loopStart}))
 }
-function sessionEnvelope(u,elapsed=record.offset||0,editing=false){
+function sessionEnvelope(u,elapsed=record.offset||0,editing=false,switching=false){
  const t=ctx.currentTime,g=u.bus.gain,kind=stageOf(record.i)
  const [a,b,c]=({work:[.78,1,.82],sleep:[.74,.6,.38],rise:[.24,.58,1],rest:[.75,.85,.55]})[kind]
  // Keep the envelope on the original timeline when changing duration or returning.
  const span=limit*60,points=[[0,0],[.62,a],[span*(kind==='rise'?.55:.12),b],[span*.85,kind==='rise'?1:b],[span-6,c]]
- const current=g.value
- g.cancelScheduledValues(t)
- g.setValueAtTime(editing?current:0,t)
+ if(editing)hold(g,t)
+ else{g.cancelScheduledValues(t);g.setValueAtTime(0,t)}
  // The final six seconds use the separate timer fade.
  if(elapsed>=span-6&&elapsed<span)g.linearRampToValueAtTime(c,t+Math.min(.32,span-elapsed))
  for(let j=1;j<points.length;j++){
@@ -419,7 +418,8 @@ function sessionEnvelope(u,elapsed=record.offset||0,editing=false){
    const gain=prior+(value-prior)*(elapsed-last)/(at-last)
    g.linearRampToValueAtTime(gain,t+Math.min(.32,(at-elapsed)/2))
   }
-  g.linearRampToValueAtTime(value,t+at-elapsed)
+  if(switching&&!elapsed&&j===1)powerFade(g,fadeIn,value,t,at)
+  else g.linearRampToValueAtTime(value,t+at-elapsed)
  }
 }
 let colorIndex=1

@@ -29,10 +29,8 @@ const continuity=(()=>{
    const saved=read('volume.'+i)
    if(valid(saved)&&saved>0){
     previous=saved
-    if(level){
-     level=saved
-     if(master&&playing)ramp(master.gain,level,.24)
-    }
+    // The selected mode may still be loading. Never change the outgoing mix.
+    if(level)level=saved
    }
   }
   if('mediaSession' in navigator){
@@ -100,7 +98,7 @@ const continuity=(()=>{
    const ok=await resume()
    if(!playing||ticket!==revision)return
    if(!ok)throw Error()
-   ramp(master.gain,level,.14)
+   ramp(master.gain,level?1:0,.14)
   }catch{
    if(playing&&ticket===revision){pause();toast('Воспроизведение на паузе. Нажмите ▶')}
   }finally{waking=false}

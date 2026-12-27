@@ -38,7 +38,8 @@ measure = """async ([file,long])=>{
     src.buffer=await sample(item,false)
     if(src.buffer.length!==raw.length)throw Error(file+' length')
   }
-  src.connect(gain).connect(analysis)
+  src.connect(gain)
+  routeMix(gain,1)
   src.start()
   const rendered=await ctx.startRendering()
   const repairs=(scenarioClicks[file]||[]).map(t=>Math.round(t*sr)).sort((a,b)=>a-b)
