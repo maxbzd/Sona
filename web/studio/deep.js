@@ -938,3 +938,14 @@ async function landscape(u,items,signal,prepared){
  }
  schedule(first,take,ctx.currentTime+.04)
 }
+
+function pickClip(list,pool,current,guide,recent,elapsed,random=Math.random){
+ const refs=t=>t.similar.split(', ').map(x=>x.trim())
+ const matches=(t,x)=>refs(t).some(y=>y===String(x.n)||y===x.file.slice(0,-4))
+ const fresh=pool.filter(t=>!matches(current,t)&&!matches(t,current))
+ const choices=fresh.length?fresh:pool
+ return guide?choices.map(t=>({t,cost:random()*.5+
+    guide.cost(list.indexOf(t),recent,elapsed)}))
+    .sort((a,b)=>a.cost-b.cost)[0].t:choices[Math.floor(random()*choices.length)]
+}
+if(typeof module!=='undefined')module.exports.pickClip=pickClip

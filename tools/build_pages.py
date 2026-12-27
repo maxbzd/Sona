@@ -53,6 +53,9 @@ def build_shell(out):
     bundle = (WEB / 'design/start.html').read_text(encoding='utf-8')
     (out / 'design').mkdir(parents=True, exist_ok=True)
     (out / '.nojekyll').touch()
+    (out / 'lab').mkdir(exist_ok=True)
+    for file in ['index.html', 'style.css', 'plan.mjs', 'deck.mjs', 'lab.mjs']:
+        shutil.copyfile(WEB / 'lab' / file, out / 'lab' / file)
     (out / 'design/index.html').write_text(installable(bundle, '../'), encoding='utf-8')
     # Resolve audio and icon URLs under the repository prefix on both routes.
     root = bundle.replace('../studio/', './studio/').replace('../design/', './design/')

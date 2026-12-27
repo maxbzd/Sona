@@ -21,6 +21,7 @@ export function snapshot(mode, size, minutes, params, hour = new Date().getHours
     avoid: ids(state.avoid, size).slice(-6),
     prefer: ids(state.prefer, size).slice(-6),
     energy: clamp(setting ?? time),
+    contour: params.get('contour') === '1',
     duration: Math.max(0, Math.min(240, minutes || 0))*60,
     layers: mode === 0 && params.get('layers') === '1'
   }
@@ -32,6 +33,21 @@ export function distance(a, b) {
   let sum = 0
   for (let k=0; k<17; k++) sum += (a[k]-b[k])**2
   return Math.sqrt(sum)
+}
+// Opt-in ordering only. Never change the source level, pitch or transition limits.
+export function contour(mode, elapsed) {
+  const minutes = elapsed / 60
+  const ease = period => 1 - Math.exp(-minutes/period)
+  switch (mode) {
+    case 0: return -.23 + .30*ease(6)
+    case 1: return .22*Math.sin(2*Math.PI*minutes/14)
+    case 2: return -.16
+    case 3: return -.22
+    case 6: return -.13 - .40*ease(9)
+    case 7: return -.32 + .27*ease(12)
+    case 12: return -.16 - .54*ease(15)
+    default: return 0
+  }
 }
 export class Guide {
   constructor(data, mode, items, profile) {
@@ -85,6 +101,14 @@ export class Guide {
     const settle = duration ? .15*Math.max(0, Math.min(1, 1-(duration-elapsed)/180)) : 0
     const weight = Math.max(0, 1-elapsed/1800)
     let cost = .36*similar + this.memory[i]*weight - .23*row[18]*(energy-settle)
+    if (this.profile.contour) {
+      cost -= .24*row[18]*contour(this.mode, elapsed)
+      const prior = this.rows[history.at(-1)]
+      if (prior && [0,2,3,6,7,12].includes(this.mode)) {
+        cost += (this.mode===3 ? .50 : .19)*Math.abs(row[15]-prior[15])
+        cost += ([6,7,12].includes(this.mode) ? .10 : .04)*Math.abs(row[18]-prior[18])
+      }
+    }
     if (target) {
       const [pulse, bass, width] = target
       cost += 1.12*Math.abs(row[15]-pulse/1000) + .52*Math.abs(row[17]-bass/1000)

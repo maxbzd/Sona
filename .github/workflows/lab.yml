@@ -1,0 +1,54 @@
+name: Sona lab checks
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'web/lab/**'
+      - 'tests/lab.*'
+      - 'web/studio/adaptive.mjs'
+      - 'web/studio/deep.js'
+      - '.github/workflows/lab.yml'
+permissions:
+  contents: read
+jobs:
+  lab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /tests/
+            /tools/
+            /web/lab/
+            /web/design/
+            /web/studio/*.js
+            /web/studio/*.mjs
+            /web/studio/*.json
+            /web/studio/*.css
+            /web/studio/*.woff2
+            /web/studio/Manrope-OFL.txt
+            /web/studio/long/*.js
+            /web/studio/long/data/
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: |
+          node tests/lab.mjs
+          node tests/adaptive.mjs 24
+          node tests/preferences.mjs
+          node tests/plan.cjs
+          node tests/flow.cjs
+          node tests/sleep.cjs
+          node tests/relax.cjs
+          python3 tools/pack-player.py
+      - run: |
+          python3 -m pip install playwright
+          python3 tests/lab.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Lab-layouts
+          path: lab-*.png

@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - 'web/design/**'
+      - 'web/lab/**'
       - 'web/studio/**'
       - 'tools/build_pages.py'
       - 'tools/pages-tree.sh'
@@ -29,6 +30,7 @@ jobs:
         with:
           sparse-checkout: |
             web/design
+            web/lab
             web/studio
             tools
             tests

@@ -1,0 +1,95 @@
+"""Exercise both decks using independent test signals and a loopback-only player."""
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from threading import Thread
+from pathlib import Path
+import json
+import shutil
+
+from playwright.sync_api import sync_playwright
+
+root = Path(__file__).resolve().parents[1]
+with ThreadingHTTPServer(('127.0.0.1',0),partial(SimpleHTTPRequestHandler,directory=root/'web')) as server, sync_playwright() as pw:
+    Thread(target=server.serve_forever,daemon=True).start()
+    browser=pw.chromium.launch(executable_path=shutil.which('google-chrome') or shutil.which('chromium'),
+        args=['--no-sandbox','--mute-audio','--disable-gpu'])
+    page=browser.new_page(reduced_motion='reduce')
+    errors=[]
+    page.on('pageerror',lambda e:errors.append(e.stack))
+    page.on('console',lambda m:print(m.text[:350]) if m.type=='error' else None)
+    page.set_default_timeout(15000)
+    base=f'http://127.0.0.1:{server.server_port}'
+    page.goto(base+'/lab/')
+    page.wait_for_selector('#play:enabled')
+    # Preserve scheduling, correction curves and stereo routing, replacing only I/O.
+    page.evaluate("""()=>{
+      const signal=()=>{
+        const b=ctx.createBuffer(2,48000*6,48000)
+        for (let n=0;n<2;n++)b.getChannelData(n).fill(.18)
+        return b
+      }
+      readDeep=async()=>signal()
+      soundBytes=async()=>new ArrayBuffer(1)
+      const start=AudioBufferSourceNode.prototype.start
+      AudioBufferSourceNode.prototype.start=function(t,offset,duration){
+        if(![t,offset,duration].every(Number.isFinite)||offset<0||duration<=0)throw Error('bad scheduling')
+        this.loop=true
+        start.call(this,t,0,duration)
+      }
+      const get=soundBytes
+      soundBytes=async path=>{
+        const b=await get()
+        b.seconds=groups.flatMap(g=>g.takes).find(t=>path.endsWith(t.file)).seconds
+        return b
+      }
+      AudioContext.prototype.decodeAudioData=async bytes=>{
+        const b=signal()
+        Object.defineProperty(b,'duration',{value:bytes.seconds})
+        return b
+      }
+    }""")
+    page.click('#jump')
+    page.click('#play')
+    page.wait_for_function("JSON.parse(localStorage['sona.lab.v2'])[0].heard[0]")
+    a=page.input_value('#seek')
+    page.click('#tracks button[value="1"]')
+    page.wait_for_selector('#answers button:enabled')
+    assert int(page.input_value('#seek'))>=int(a)
+    page.click('#play')
+    page.fill('#note','test <b>one</b>')
+    page.click('form button')
+    assert page.inner_text('li span')=='test <b>one</b>'
+    with page.expect_download() as result:
+        page.click('#export')
+    assert json.loads(result.value.path().read_text())['results'][0]['adaptive'] is None
+    page.click('#answers button[value="2"]')
+    page.click('#next')
+    page.select_option('#past','0')
+    assert page.locator('li').count()==1
+    page.click('li button:first-child')
+    for w,h in [(320,740),(390,840),(1366,768),(2560,1440),(3840,2160)]:
+        page.set_viewport_size(dict(width=w,height=h))
+        assert page.evaluate('document.documentElement.scrollWidth<=innerWidth'),w
+        page.screenshot(path=f'lab-{w}.png')
+    page.set_viewport_size(dict(width=1366,height=768))
+    for index in page.locator('#mode option').evaluate_all('list=>list.map(o=>o.value)'):
+        page.select_option('#mode',index)
+        page.click('#duration button[value="28800"]')
+        page.evaluate("()=>{let s=document.getElementById('seek');s.value=28124;s.onchange()}")
+        page.click('#play')
+        page.wait_for_function("document.querySelector('#status').textContent.includes('фрагмент')")
+        page.wait_for_timeout(240)
+        page.click('#charts button[value=level]')
+        page.wait_for_function("document.querySelector('#measure').textContent.includes('dBFS')")
+        assert float(page.inner_text('#measure').split()[0])>-95,index
+        page.click('#charts button[value=bands]')
+        page.click('#charts button[value=density]')
+        page.click('#mute')
+        page.click('#mute')
+        page.click('#play')
+        print('8 hour seek OK',index,flush=True)
+    page.reload()
+    page.wait_for_selector('#play:enabled')
+    assert not errors, errors
+    browser.close()
+    server.shutdown()
