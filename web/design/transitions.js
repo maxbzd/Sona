@@ -96,7 +96,10 @@ function createWeave({smooth,nib,ellipse,line}){
    const opening=extent(target)
    const fast=opening<1.5
    const arrive=smooth(p/(rapid?.46:fast?.63:.59))
-   const release=rapid?smooth((p-.11)/.61):smooth(p/(fast?.79:.86))
+   // Give the first ribs of the tunnel and the narrow orbit strokes
+   // time to arrive before erasing the old silhouette.
+   const lag=target===2?.125:target===33||target===4?.085:0
+   const release=rapid?smooth((p-.11)/.61):smooth((p-lag)/((fast?.79:.86)-lag))
    const clear=smooth(p/(rapid?.39:.48))
    for(let i=0;i<base.length;i++){
     if(i===target||!base[i])continue
@@ -117,7 +120,10 @@ function createWeave({smooth,nib,ellipse,line}){
    if(p===1){phases[target]=2;weights[target]=1}
    return true
   }
-  const overlap=direct?.58:.68
+  // The lattice spans the screen. Eight filaments cannot carry all
+  // that light alone in the middle, particularly against the noise field.
+  const grid=source===0||target===0
+  const overlap=shower?.68:grid&&!paired?.655:.58
   const out=1-smooth(p/overlap)
   const into=smooth((p-1+overlap)/overlap)
   for(let i=0;i<weights.length;i++)weights[i]=base[i]*out

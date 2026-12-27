@@ -59,23 +59,10 @@ const continuity=(()=>{
   }
  }
 
- // A claim is made on explicit playback, never just by loading a second tab.
- const ownerKey='sona.playbackOwner',tab=Math.random().toString(36)
- let channel,claimId
- try{channel=new BroadcastChannel(ownerKey)}catch{}
- function claim(){
-  claimId=tab+':'+Date.now()
-  try{localStorage.setItem(ownerKey,claimId)}catch{}
-  channel?.postMessage(claimId)
- }
- function yieldTo(id){
-  if(!id||id===claimId)return
-  try{if(localStorage.getItem(ownerKey)===claimId)return}catch{}
+ const {claim,check}=playbackOwner(()=>{
   room.stopTrial(false)
   if(playing)pause()
- }
- if(channel)channel.onmessage=e=>yieldTo(e.data)
- addEventListener('storage',e=>{if(e.key===ownerKey)yieldTo(e.newValue)})
+ })
 
  // An interrupted hardware device may leave the context suspended after sleep.
  // A browser can leave resume() pending indefinitely when no device is available.
@@ -112,10 +99,7 @@ const continuity=(()=>{
  function reconcile(){
   // A frozen tab may miss timer ticks. Reconcile with the audio clock, and
   // never resume a paused session or one another tab has taken over.
-  try{
-   const owner=localStorage.getItem(ownerKey)
-   if(playing&&owner&&owner!==claimId){yieldTo(owner);return}
-  }catch{}
+  check()
   if(limit)tick()
   wake()
  }

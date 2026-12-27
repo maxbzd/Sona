@@ -76,6 +76,15 @@ with sync_playwright() as pw:
     mini.wait_for_function('n=>copies>n',arg=count)
     page.evaluate("delete document.hidden;document.dispatchEvent(new Event('visibilitychange'))")
     page.wait_for_function('canvas.width===innerWidth&&!resizePending')
+    # Very short windows must not change canvas height with the label.
+    mini.set_viewport_size(dict(width=220,height=154))
+    page.evaluate('selectMode(33,false)')
+    mini.wait_for_function("document.querySelector('strong').textContent.includes('528')")
+    height=mini.locator('canvas').bounding_box()['height']
+    assert height>=100, height
+    page.evaluate('selectMode(0,false)')
+    mini.wait_for_function("document.querySelector('strong').textContent==='Фокус'")
+    assert mini.locator('canvas').bounding_box()['height']==height
     mini.close()
     assert not errors,errors
     print('Background mirror, paused draw count, resize and foreground recovery passed')

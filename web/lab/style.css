@@ -28,7 +28,7 @@ time,output{font-variant-numeric:tabular-nums;font-size:13px}
 #measure{color:#ccc}
 #timeline{position:relative;margin:2px 0 12px;height:clamp(155px,24vh,265px)}
 canvas,#seek{position:absolute;inset:0;width:100%;height:100%;margin:0}
-#seek{opacity:0}#timeline:focus-within{outline:1px solid #444}
+#seek{opacity:0;touch-action:pan-y;cursor:ew-resize}#timeline:has(:focus-visible){outline:1px solid #444}
 #needle{position:absolute;top:4px;bottom:0;width:1px;background:#fff;box-shadow:0 0 12px #fffa}
 #needle:before{content:'';position:absolute;left:-3px;top:0;width:7px;height:7px;border-radius:50%;background:#fff}
 #hover{position:absolute;pointer-events:none;top:8px;padding:4px 9px;background:#282828;border-radius:7px;transform:translateX(-50%)}

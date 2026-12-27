@@ -275,6 +275,7 @@ const room=(()=>{
    waiting=setTimeout(()=>{
     play.classList.add('pending')
     play.setAttribute('aria-busy','true')
+    miniPlayer.update()
    },300)
   }
   const label=isLoading?'Подготовка звука · Отменить':sequences.done?(sequences.focus?'Повторить циклы':'Повторить последовательность'):finished?'Повторить · '+record.minutes+' мин':playing?'Пауза':'Играть'

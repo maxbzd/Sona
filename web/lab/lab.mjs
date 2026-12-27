@@ -1,5 +1,5 @@
 import {timeline,locate,differences,names} from './plan.mjs'
-import {Deck} from './deck.mjs'
+import {Deck} from './deck.mjs?v=3'
 const $=id=>document.getElementById(id)
 const play=$('play'),seek=$('seek'),canvas=document.querySelector('canvas')
 const fmt=t=>new Date(Math.floor(t)*1000).toISOString().slice(11,19)
@@ -68,7 +68,8 @@ function tick(){
   $('needle').style.left=(100*t/deck.duration)+'%'
   const ids=deck.plans.map(p=>locate(p,t))
   const different=deck.plans[0][ids[0]].id!==deck.plans[1][ids[1]].id
-  $('status').textContent=pausedError||(different?'Разные фрагменты':'Общий фрагмент')
+  const status=pausedError||(different?'Разные фрагменты':'Общий фрагмент')
+  if($('status').textContent!==status)$('status').textContent=status
   if(deck.run){
     if(deck.run.ready&&scrub==null){
       sample()
@@ -155,8 +156,10 @@ function vote(){
   $('next').hidden=!done&&targets.length>0
   for(const b of buttons('answers'))b.disabled=!ok
   $('question').textContent=done?['Вы выбрали A','Вы выбрали B','Разницы не заметили'][trial.answer]:'Какой вариант приятнее?'
+  const remaining=trial.heard[0]?'B':trial.heard[1]?'A':null
   $('answer').textContent=done?['A — адаптивный  ·  B — обычный','A — обычный  ·  B — адаптивный'][trial.guided]:
-    !targets.length?'Планы совпали. Попробуйте другую пару.':ok?'Выбор откроет названия версий.':'Послушайте по секунде разных фрагментов под A и B.'
+    !targets.length?'Планы совпали. Попробуйте другую пару.':ok?'Выбор откроет названия версий.':
+    remaining?'Теперь послушайте вариант '+remaining+' в месте, где записи различаются.':'Перейдите к различию и послушайте по секунде A и B.'
 }
 function notes(){
   $('count').textContent=trial.notes.length||''
@@ -226,13 +229,11 @@ async function init(){
   change(0,1800)
   play.disabled=false
   play.onclick=()=>{
-    history.length=0
-    bands.fill(0)
     if(deck.run)deck.stop()
-    else deck.start()
+    else{history.length=0;bands.fill(0);lastCheck=0;deck.start()}
   }
   $('mode').onchange=e=>change(+e.target.value,deck.duration)
-  for(const b of buttons('duration'))b.onclick=()=>change(deck.mode,+b.value)
+  for(const b of buttons('duration'))b.onclick=()=>{if(+b.value!==deck.duration)change(deck.mode,+b.value)}
   for(const b of buttons('charts'))b.onclick=()=>chartMode(b.value)
   for(const b of buttons('tracks'))b.onclick=()=>focusSide(+b.value)
   for(const b of buttons('answers'))b.onclick=()=>{
@@ -253,15 +254,42 @@ async function init(){
   }
   seek.oninput=()=>{scrub=+seek.value;tick()}
   seek.onchange=()=>seekTo(+seek.value)
-  seek.onpointercancel=()=>{scrub=null;tick()}
-  seek.onpointermove=e=>{
-    if(e.pointerType!=='mouse')return
-    const x=e.offsetX,w=seek.clientWidth
-    $('hover').hidden=false
-    $('hover').style.left=Math.min(w-42,Math.max(42,x))+'px'
-    $('hover').textContent=fmt(x/w*deck.duration)
+  // A transparent range still reserves space for its thumb. A few pixels
+  // here can shift the position by minutes on an eight-hour recording.
+  let dragging=null
+  function point(e){
+    const {left,width}=seek.getBoundingClientRect()
+    const x=clamp((e.clientX-left)/width)*width
+    const second=Math.min(deck.duration-1,Math.round(x/width*deck.duration))
+    const hover=$('hover')
+    hover.hidden=false
+    hover.style.left=Math.min(width-42,Math.max(42,x))+'px'
+    hover.textContent=fmt(second)
+    return second
   }
-  seek.onpointerleave=()=>$('hover').hidden=true
+  seek.onpointerdown=e=>{
+    if(e.button!==0||!e.isPrimary||dragging!=null)return
+    e.preventDefault()
+    seek.focus({preventScroll:true})
+    seek.setPointerCapture(e.pointerId)
+    dragging=e.pointerId
+    scrub=point(e);tick()
+  }
+  seek.onpointermove=e=>{
+    if(e.pointerId===dragging){scrub=point(e);tick()}
+    else if(dragging==null&&e.pointerType==='mouse')point(e)
+  }
+  seek.onpointerup=e=>{
+    if(e.pointerId!==dragging)return
+    dragging=null
+    seekTo(point(e))
+    if(e.pointerType!=='mouse')$('hover').hidden=true
+  }
+  seek.onlostpointercapture=e=>{
+    if(e.pointerId!==dragging)return
+    dragging=null;scrub=null;$('hover').hidden=true;tick()
+  }
+  seek.onpointerleave=()=>{if(dragging==null)$('hover').hidden=true}
   let vol=45
   $('volume').oninput=()=>{
     const v=+$('volume').value

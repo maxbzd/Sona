@@ -42,11 +42,12 @@
    held=false
    if(e.pointerType!=='mouse')hold=setTimeout(()=>{held=true;label(el)},380)
   }
-  el.onpointercancel=el.onpointerup=()=>{clearTimeout(hold);if(held)touchTimer=setTimeout(hideLabel,850)}
+  el.onpointerup=()=>{clearTimeout(hold);if(held)touchTimer=setTimeout(hideLabel,850)}
+  el.onpointercancel=()=>{clearTimeout(hold);held=false;hideLabel()}
   el.oncontextmenu=e=>e.preventDefault()
   el.dataset.index=i
   el.addEventListener('pointerenter',e=>{if(e.pointerType==='mouse')label(el)})
-  el.addEventListener('pointerleave',hideLabel)
+  el.addEventListener('pointerleave',e=>{if(e.pointerType==='mouse')hideLabel()})
   el.onfocus=()=>{if(el.matches(':focus-visible'))label(el)}
   el.onblur=hideLabel
   buttons.set(i,el)
@@ -221,15 +222,45 @@
   shelf.scrollTop=0
   reveal()
  }
- // The miniature uses the selected score on its own timeline. No audio
- // context is needed to browse and closing the plan stops its frame loop.
+ // Run just one clock for visible previews. Stop immediately on close
+ // and preserve the current phase across a motion preference change.
+ const previews=new Map()
+ let previewFrame
+ function requestPreview(){
+  if(!previewFrame&&shelf.open)previewFrame=requestAnimationFrame(paintPreviews)
+ }
+ function paintPreviews(now){
+  previewFrame=null
+  for(const [canvas,item] of previews){
+   if(!shelf.open||!canvas.isConnected){
+    visibility.unobserve(canvas)
+    fitPreview.unobserve(canvas)
+    previews.delete(canvas)
+   }else if(item.visible){
+    item.paint(now)
+    if(!still)requestPreview()
+   }
+  }
+ }
+ const visibility=new IntersectionObserver(entries=>{
+  for(const {target,isIntersecting} of entries){
+   const item=previews.get(target)
+   if(item)item.visible=isIntersecting
+  }
+  requestPreview()
+ })
+ const fitPreview=new ResizeObserver(entries=>{
+  for(const {target} of entries)previews.get(target)?.fit()
+  requestPreview()
+ })
+ new MutationObserver(()=>{if(previews.size)requestPreview()}).observe(picks,{childList:true,subtree:true})
+ shelf.addEventListener('close',()=>{if(!shelf.open){cancelAnimationFrame(previewFrame);paintPreviews()}})
+ matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change',requestPreview)
  function previewScore(i,canvas){
   const pen=canvas.getContext('2d')
   const draw=scenarioIllustrations(pen,true)[i]
-  const start=performance.now()
-  let units=0
-  function paint(now){
-   if(!shelf.open||!canvas.isConnected)return
+  let units=0,time=2,last=performance.now()
+  function fit(){
    // Match the fitted 12:5 image to device pixels so fine lines survive
    // downsampling even when several canvases share a phone screen.
    const box=canvas.getBoundingClientRect()
@@ -247,13 +278,20 @@
     pen.fillStyle=pen.strokeStyle='#fff'
     pen.lineCap='round'
    }
+  }
+  function paint(now){
+   if(!still&&now>last&&now-last<150)time+=(now-last)/1000
+   last=now
    pen.clearRect(-4,-2,8,4)
    pen.save()
-   draw(2+(now-start)/1000)
+   draw(time)
    pen.restore()
-   if(!still)requestAnimationFrame(paint)
   }
-  paint(start)
+  fit()
+  paint(last)
+  previews.set(canvas,{paint,fit})
+  visibility.observe(canvas)
+  fitPreview.observe(canvas)
  }
  function plan(i,returnTo=sessions){
   if(i===18&&!(timed()&&record.i===18&&!finished)){

@@ -16,7 +16,6 @@
 #exitHint{top:auto;bottom:5%;font-size:13px;pointer-events:none;animation:hintExit 1.88s both}
 @keyframes hintExit{0%,100%{opacity:0}20%,79%{opacity:1}}
 #restore{z-index:8}
-.cinema :is(#afterSession,#problem){opacity:0;visibility:hidden;pointer-events:none}
 .listening :is(.logo,.tools,.transport,.volume,#ribbon,#current,#allModes,#afterSession),.listening:not(.keepTime) #progress{pointer-events:none;opacity:0;transition:opacity 1s}
 .listening #space{cursor:none}
 #quickTimer,#progress,#afterSession{position:absolute;z-index:4;inset-inline:0;top:calc(min(77%,100% - var(--base) - 31px) - 66px);width:max-content;max-width:96vw;margin:0 auto;transform:translateY(-50%);transition:opacity .42s,color .25s,background-color .22s;padding:0 10px;gap:6px;font-size:13px;color:#bdbdbd}
@@ -260,8 +259,10 @@ body.reduce :is(button,.ink,.sceneArt,.toggle,.track i){animation:none!important
 #quickTimer{gap:7px;min-height:36px;font-size:14px;letter-spacing:-.015em}
 #quickTimer svg{width:17px;height:17px;stroke-width:1.55}
 #quickTimer:hover{color:white}
-.listening #quickTimer,.cinema #quickTimer{opacity:0;pointer-events:none}
-.cinema #quickTimer{visibility:hidden}
+.listening #quickTimer{opacity:0;pointer-events:none;transition:opacity 1s}
+.cinema :is(#quickTimer,#afterSession,#problem){
+ opacity:0;pointer-events:none;visibility:hidden;transition:opacity .48s,visibility 0s .48s
+}
 #modeOptions{pointer-events:auto;position:absolute;height:100%;min-height:clamp(26px,6.7vh,42px);top:50%;left:0;width:calc(100% + 40px);justify-content:flex-end;translate:0 -50%;color:#bbb}
 #modeOptions svg{width:17px}
 .listening #modeOptions{pointer-events:none}

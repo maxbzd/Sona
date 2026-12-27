@@ -10,6 +10,8 @@ on:
       - 'web/lab/**'
       - 'tests/lab.*'
       - 'web/studio/adaptive.mjs'
+      - 'web/studio/owner.js'
+      - 'web/design/continuity.js'
       - 'web/studio/deep.js'
       - '.github/workflows/lab.yml'
 permissions:

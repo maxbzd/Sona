@@ -413,6 +413,6 @@ const sequences=(()=>{
   root.querySelector('.now')?.scrollIntoView({block:'nearest'})
  }
  link.onclick=list
- return {planAhead,takePrepared,focusPlan,focusSummary,get focus(){return !!run?.focus},phaseName,get active(){return !!run},get done(){return done},hasNext,advance,progress,status,leave,repeat,snapshot,restore,
+ return {planAhead,takePrepared,focusPlan,focusSummary,get focus(){return !!run?.focus},phaseName,cycleLabel,get active(){return !!run},get done(){return done},hasNext,advance,progress,status,leave,repeat,snapshot,restore,
   init(fn){home=fn}}
 })()

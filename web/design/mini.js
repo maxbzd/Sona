@@ -5,12 +5,16 @@ const miniPlayer=(()=>{
  function update(){
   if(!win||win.closed||!refs)return
   const {name,time,button}=refs
-  const title=$('#modeTitle').textContent
+  const full=$('#modeTitle').textContent
+  const title=win.innerWidth<330&&mainIndex()===solfeggio.id?'Тоны · '+record.t.label:full
   if(name.textContent!==title)name.textContent=title
-  const status=sequences.done?(sequences.focus?'Все циклы завершены':'Последовательность завершена'):finished?'Сеанс завершён':limit?format(Math.ceil(room.left())):playing?'Играет':'На паузе'
+  const phase=sequences.focus&&playing?sequences.cycleLabel()+' · ':playing?'':'Пауза · '
+  const pending=$('#play').classList.contains('pending')
+  const status=pending?'Подготовка звука…':sequences.done?(sequences.focus?'Все циклы завершены':'Последовательность завершена'):finished?'Сеанс завершён':limit?phase+format(Math.ceil(room.left()-1e-7)):playing?'Играет':'На паузе'
   if(time.textContent!==status)time.textContent=status
   const label=$('#play').getAttribute('aria-label')
   if(button.getAttribute('aria-label')!==label)button.setAttribute('aria-label',label)
+  if(refs.pendingAudio!==pending){refs.pendingAudio=pending;button.setAttribute('aria-busy',String(pending))}
   if(refs.playing!==playing){
    refs.playing=playing
    button.innerHTML=room.icon(playing?'pause':'play')
@@ -53,21 +57,23 @@ const miniPlayer=(()=>{
   doc.title='Sona'
   doc.documentElement.lang='ru'
   const style=doc.createElement('style')
-  style.textContent='*{box-sizing:border-box}body{margin:0;color:white;background:black;display:flex;flex-direction:column;align-items:center;height:100dvh;font:14px system-ui}canvas{width:100%;min-height:0;flex:1}section{display:flex;align-items:center;width:100%;gap:10px;padding:8px 16px 14px}div{flex:1;min-width:0}strong{font-weight:500}small{display:block;color:#bbb;margin-top:3px;font-variant-numeric:tabular-nums}button{display:grid;place-items:center;cursor:pointer;background:none;border:0;color:#ccc;width:36px;height:36px;border-radius:50%}button:last-child{background:#fff;color:#000}svg{width:18px;height:18px}button:hover{opacity:.75}button:active svg{scale:.9}button:focus-visible{outline:1px solid white;outline-offset:3px}@media(prefers-reduced-motion:no-preference){button{transition:opacity .2s}button svg{transition:scale .15s}}'
+  style.textContent='*{box-sizing:border-box}body{margin:0;color:white;background:black;display:flex;flex-direction:column;align-items:center;height:100dvh;font:14px system-ui}canvas{width:100%;min-height:0;flex:1}section{display:flex;align-items:center;width:100%;gap:10px;padding:8px 16px 14px}div{flex:1;min-width:0}strong,small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}strong{font-weight:500}small{color:#bbb;margin-top:3px;font-variant-numeric:tabular-nums}button{flex:none;display:grid;place-items:center;cursor:pointer;background:none;border:0;color:#ccc;width:36px;height:36px;border-radius:50%}button:last-child{background:#fff;color:#000}svg{width:18px;height:18px}button:hover{opacity:.75}button[aria-busy=true]{background:#ccc}@media(max-width:329px),(max-height:200px){section{padding:5px 10px 9px;gap:4px}body{font-size:13px}}button:active svg{scale:.9}button:focus-visible{outline:1px solid white;outline-offset:3px}@media(prefers-reduced-motion:no-preference){button{transition:opacity .2s}button svg{transition:scale .15s}}'
   doc.head.append(style)
   doc.body.innerHTML='<canvas></canvas><section><div><strong></strong><small></small></div><button aria-label="К плееру">'+room.icon('expandWindow')+'</button><button></button></section>'
   const get=s=>doc.querySelector(s)
   refs={c:get('canvas'),name:get('strong'),time:get('small'),button:get('button:last-child')}
   get('button').onclick=()=>{window.focus();win.close()}
   refs.button.onclick=()=>$('#play').click()
-  doc.onkeydown=e=>{if(e.code==='Space'){e.preventDefault();if(!e.repeat)refs.button.click()}}
+  doc.onkeydown=e=>{if(e.code==='Space'&&e.target.tagName!=='BUTTON'){e.preventDefault();if(!e.repeat)refs.button.click()}}
   draw=refs.c.getContext('2d')
   const current=win
   const fit=()=>{
    if(current!==win)return
+   update()
    const c=refs.c,d=win.devicePixelRatio
-   c.width=Math.round(c.clientWidth*d)
-   c.height=Math.round(c.clientHeight*d)
+   const w=Math.round(c.clientWidth*d),h=Math.round(c.clientHeight*d)
+   if(c.width===w&&c.height===h)return
+   c.width=w;c.height=h
    mirror()
    if(document.hidden)invalidateSize()
   }

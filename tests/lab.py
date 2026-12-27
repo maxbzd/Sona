@@ -14,7 +14,8 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(SimpleHTTPRequestHandler,direct
     Thread(target=server.serve_forever,daemon=True).start()
     browser=pw.chromium.launch(executable_path=shutil.which('google-chrome') or shutil.which('chromium'),
         args=['--no-sandbox','--mute-audio','--disable-gpu'])
-    page=browser.new_page(reduced_motion='reduce')
+    context=browser.new_context(reduced_motion='reduce')
+    page=context.new_page()
     errors=[]
     page.on('pageerror',lambda e:errors.append(e.stack))
     page.on('console',lambda m:print(m.text[:350]) if m.type=='error' else None)
@@ -61,7 +62,32 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(SimpleHTTPRequestHandler,direct
     page.click('#tracks button[value="1"]')
     page.wait_for_selector('#answers button:enabled')
     assert int(page.input_value('#seek'))>=int(a)
+    page.click('#duration button[value="1800"]')
+    assert page.get_attribute('#play','aria-label')=='Пауза'
+    assert page.get_attribute('#tracks button[value="1"]','aria-pressed')=='true'
     page.click('#play')
+    page.wait_for_function("ctx.state==='suspended'")
+    assert 'dBFS' in page.inner_text('#measure') or 'Фрагмент' in page.inner_text('#measure')
+    if not deployed:
+        # Use the local oscillator. Both tabs must keep position when yielding.
+        other=context.new_page()
+        other.on('pageerror',lambda e:errors.append(e.stack))
+        other.goto(base+'/design/?mode=33')
+        other.wait_for_selector('#launch',state='detached')
+        other.click('#play')
+        other.wait_for_function('playing&&!loading&&!!unit')
+        page.click('#play')
+        other.wait_for_function('!playing')
+        page.wait_for_function("ctx.state==='running'")
+        page.click('#forward')
+        page.click('#back')
+        other.click('#play')
+        page.wait_for_function("ctx.state==='suspended'")
+        assert page.get_attribute('#play','aria-label')=='Слушать'
+        assert int(page.input_value('#seek'))>=int(a)-1
+        assert other.evaluate('playing')
+        other.close()
+        print('Exclusive playback in both directions, including interrupted seeks')
     page.fill('#note','test <b>one</b>')
     page.click('form button')
     assert page.inner_text('li span')=='test <b>one</b>'
@@ -94,6 +120,15 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(SimpleHTTPRequestHandler,direct
         page.click('#mute')
         page.click('#play')
         print('8 hour seek OK',index,flush=True)
+    # The hover readout and the selected second must agree even near the ends.
+    page.click('#charts button[value=map]')
+    box=page.locator('#seek').bounding_box()
+    for delta in (12,box['width']-17):
+        x,y=round(box['x']+delta),round(box['y']+12)
+        page.mouse.move(x,y)
+        page.mouse.click(x,y)
+        assert page.inner_text('#hover')==page.inner_text('#position')
+        assert abs(int(page.input_value('#seek'))-(x-box['x'])*28800/box['width'])<=1
     page.reload()
     page.wait_for_selector('#play:enabled')
     assert not errors, errors

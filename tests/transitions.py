@@ -85,7 +85,7 @@ with sync_playwright() as pw:
         for(let k=0;k<rgba.length;k+=4)sum+=rgba[k]
         return sum
       }
-      for(const id of [1,33,1,6,1,12,0,3,0]){
+      for(const id of [1,33,1,6,1,12,0,3,0,11,0,2,33,2,0]){
         const pair=identity+'>'+id, samples=[light()]
         choose(id)
         do{

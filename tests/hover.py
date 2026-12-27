@@ -71,4 +71,39 @@ with sync_playwright() as pw:
     p.wait_for_timeout(450)
     assert p.locator('.scale.dragging').count()==0
     print('Labels, overlapping scenario previews and ruler drag passed')
+    p.keyboard.press('Escape')
+    p.set_viewport_size(dict(width=740,height=300))
+    p.evaluate("""()=>{
+      const clear=CanvasRenderingContext2D.prototype.clearRect
+      CanvasRenderingContext2D.prototype.clearRect=function(...args){
+        const c=this.canvas
+        if(c.classList.contains('sceneArt'))c.draws=(c.draws||0)+1
+        clear.apply(this,args)
+      }
+    }""")
+    p.click('#allModes')
+    p.locator('.groupArt').first.click()
+    p.wait_for_selector('.scoreGallery canvas')
+    p.wait_for_timeout(550)
+    def delta():
+        return p.evaluate("""async()=>{
+          const list=Array.from(document.querySelectorAll('.scoreGallery canvas'))
+          const start=list.map(c=>c.draws)
+          for(let i=0;i<8;i++)await new Promise(requestAnimationFrame)
+          return list.map((c,i)=>c.draws-start[i])
+        }""")
+    counts=delta()
+    assert counts[0]>0 and counts[-1]==0,counts
+    p.locator('.scoreGallery button').last.scroll_into_view_if_needed()
+    p.wait_for_timeout(400)
+    counts=delta()
+    assert counts[0]==0 and counts[-1]>0,counts
+    p.emulate_media(reduced_motion='reduce')
+    p.wait_for_function('still')
+    p.wait_for_timeout(150)
+    assert not any(delta())
+    p.emulate_media(reduced_motion='no-preference')
+    p.wait_for_function('!still')
+    assert delta()[-1]>0
+    print('Visible previews, scroll, live motion preference and restart passed')
     browser.close()

@@ -47,6 +47,10 @@ function schedule(run,side,index,buffer){
 export class Deck {
   constructor(notify){
     this.notify=notify
+    this.owner=playbackOwner(()=>this.stop())
+    const reconcile=()=>this.owner.check()
+    for(const event of ['pageshow','focus'])addEventListener(event,reconcile)
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden)reconcile()})
     this.side=0
     this.volume=.45
     this.position=0
@@ -74,12 +78,22 @@ export class Deck {
       g.setValueAtTime(v,now)
       g.setTargetAtTime(0,now,.006)
       for(const s of run.nodes)s.stop(now+.045)
-      setTimeout(()=>run.mix.disconnect(),100)
     }
+    // Disconnect even a partially constructed graph after a failed load.
+    // A new run can reuse the context before the previous fade has ended.
+    setTimeout(()=>{
+      run.mix?.disconnect()
+      if(!this.run&&ctx?.state==='running')ctx.suspend().catch(()=>{})
+    },100)
     this.notify('')
   }
   async start(position=this.position){
-    this.stop()
+    if(!this.run)this.owner.claim()
+    else{
+      this.owner.check()
+      if(!this.run)return
+      this.stop()
+    }
     position=this.position=position>=this.duration?0:Math.max(0,position)
     const run=this.run={mode:this.mode,plans:this.plans,request:new AbortController(),nodes:new Set(),start:position}
     const signal=run.request.signal
@@ -101,8 +115,16 @@ export class Deck {
         this.meter.smoothingTimeConstant=.5
         this.meter.connect(this.output)
       }
-      await ctx.resume()
-      if(signal.aborted)return
+      let timeout
+      try{
+        await Promise.race([ctx.resume(),new Promise((_,reject)=>{
+          timeout=setTimeout(()=>reject(Error('Устройство не отвечает')),4500)
+        })])
+      }finally{clearTimeout(timeout)}
+      if(signal.aborted){
+        if(!this.run&&ctx.state==='running')ctx.suspend().catch(()=>{})
+        return
+      }
       run.mix=ctx.createGain()
       run.mix.connect(this.meter)
       const pending=new Map()
