@@ -4,7 +4,7 @@ const {sin,cos,PI,exp}=Math,tau=PI*2
 let width,height,cx,cy,r,dpr,px=0,py=0,tx=0,ty=0,last=0,frame=-1,f0=0,f1=0,f2=0
 const freq=new Uint8Array(1024)
 // Keep the drawing scale independent from the full-window gesture surface.
-let covered=false
+let covered=false,bandTop=0,bandSize=0
 const bounds=$('#stageBounds')||space
 let lastNoise=null
 let immersion=0,frostLimit=0,expansion=0
@@ -22,6 +22,7 @@ function sceneScale(i){
  return 1+Math.min(gain,cap)*expansion
 }
 function size(){
+ bandSize=0
  width=innerWidth;height=innerHeight
  const b=bounds.getBoundingClientRect()
  frostLimit=$('#current')?.getBoundingClientRect().top||b.bottom
@@ -197,11 +198,19 @@ function render(now,mirror=false){
  sparkPeak=Math.max(sparkPeak*exp(-6*dt),Math.min(1,(f2-highFloor)*7))
  shimmer=ease(shimmer,sparkPeak,8)
  advanceFocus(dt,active)
+ // On large canvases these three drawings occupy only a horizontal band.
+ // Erase the previous bounds, including translation, scale and pen halos.
+ const mid=(height*.5-cy)*immersion*immersion*(3-2*immersion)
+ const span=id===1?1.84:id===2?1.27:id===33?1.21:0
+ const narrow=span&&canvas.width>=1800&&!covered&&!weave.active&&weights.every((w,i)=>i===id||w<.001)
  pen.fillStyle='#000'
- pen.fillRect(-cx-1,-cy-1,width+2,height+2)
+ if(narrow&&bandSize)pen.fillRect(-cx-1,bandTop,width+2,bandSize)
+ else pen.fillRect(-cx-1,-cy-1,width+2,height+2)
+ bandSize=narrow?2*(r*span*sceneScale(id)+24):0
+ bandTop=mid+py*r*.08-bandSize/2
  if(r<=0)return
  pen.save()
- pen.translate(0,(height*.5-cy)*immersion*immersion*(3-2*immersion))
+ pen.translate(0,mid)
  // The visual outro follows the six-second audio fade, including after a resize.
  const remaining=timed()&&limit&&!armed?Math.max(0,deadline-ctx.currentTime):Infinity
  const tail=finished?0:Math.min(1,remaining/6)
