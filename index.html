@@ -721,7 +721,7 @@ dialog:not(#collection),dialog:not(#collection) .head{background:#0b0b0b}
 #modes{position:relative;display:flex;align-items:center;overflow-x:auto;scrollbar-width:none;height:78px;overscroll-behavior-x:contain;touch-action:pan-x}
 #modes::-webkit-scrollbar{display:none}
 #modes button{flex:0 0 var(--slot);height:60px;position:relative;padding:0;border-radius:12px;color:#ffffffbf;transition:color .28s;outline-offset:-3px}
-#modes .glyph{width:clamp(28px,2.2vw,38px);height:auto;stroke-width:1.95;overflow:visible;transition:transform .46s cubic-bezier(.22,.7,.24,1);filter:drop-shadow(0 1px 4px #0009)}
+#modes .glyph{width:clamp(28px,2.2vw,38px);height:auto;stroke-width:1.95;overflow:visible;transition:transform .46s cubic-bezier(.22,.7,.24,1)}
 #modes [aria-pressed=true]{color:#fff}
 #modes [aria-pressed=true] .glyph{transform:translateY(-3px) scale(1.25);stroke-width:2.1}
 #modes i{position:absolute;left:-8px;bottom:10px;width:16px;height:2px;border-radius:2px;background:white;pointer-events:none;transition:transform .54s cubic-bezier(.21,.77,.2,1)}
@@ -735,7 +735,7 @@ dialog:not(#collection),dialog:not(#collection) .head{background:#0b0b0b}
 .glyph .ink{transform-origin:24px 24px}
 /* Pause at the current phase instead of resetting every stroke on pointer exit. */
 #modes .ink{animation:var(--gesture) var(--inkTiming,3.6s ease-in-out) infinite paused}
-#modes button:is(:hover,:focus-visible,[aria-pressed=true]) .ink{animation-play-state:running}
+#modes button:is(:hover,:focus-visible) .ink,body:has(#play.playing) #modes [aria-pressed=true] .ink{animation-play-state:running}
 @keyframes currentInk{50%{transform:translate(3.8px,-4.55px)}}
 @keyframes pinInk{50%{transform:scale(1.28)}}
 @keyframes readInk{50%{transform:translateY(2px)}}
@@ -802,7 +802,6 @@ body.reduce #modes :is(.glyph,i){transition:none}
 #exitHint{top:auto;bottom:5%;font-size:13px;pointer-events:none;animation:hintExit 1.88s both}
 @keyframes hintExit{0%,100%{opacity:0}20%,79%{opacity:1}}
 #restore{z-index:8}
-.cinema :is(#afterSession,#problem){opacity:0;visibility:hidden;pointer-events:none}
 .listening :is(.logo,.tools,.transport,.volume,#ribbon,#current,#allModes,#afterSession),.listening:not(.keepTime) #progress{pointer-events:none;opacity:0;transition:opacity 1s}
 .listening #space{cursor:none}
 #quickTimer,#progress,#afterSession{position:absolute;z-index:4;inset-inline:0;top:calc(min(77%,100% - var(--base) - 31px) - 66px);width:max-content;max-width:96vw;margin:0 auto;transform:translateY(-50%);transition:opacity .42s,color .25s,background-color .22s;padding:0 10px;gap:6px;font-size:13px;color:#bdbdbd}
@@ -1046,8 +1045,10 @@ body.reduce :is(button,.ink,.sceneArt,.toggle,.track i){animation:none!important
 #quickTimer{gap:7px;min-height:36px;font-size:14px;letter-spacing:-.015em}
 #quickTimer svg{width:17px;height:17px;stroke-width:1.55}
 #quickTimer:hover{color:white}
-.listening #quickTimer,.cinema #quickTimer{opacity:0;pointer-events:none}
-.cinema #quickTimer{visibility:hidden}
+.listening #quickTimer{opacity:0;pointer-events:none;transition:opacity 1s}
+.cinema :is(#quickTimer,#afterSession,#problem){
+ opacity:0;pointer-events:none;visibility:hidden;transition:opacity .48s,visibility 0s .48s
+}
 #modeOptions{pointer-events:auto;position:absolute;height:100%;min-height:clamp(26px,6.7vh,42px);top:50%;left:0;width:calc(100% + 40px);justify-content:flex-end;translate:0 -50%;color:#bbb}
 #modeOptions svg{width:17px}
 .listening #modeOptions{pointer-events:none}
@@ -4351,7 +4352,10 @@ function createWeave({smooth,nib,ellipse,line}){
    const opening=extent(target)
    const fast=opening<1.5
    const arrive=smooth(p/(rapid?.46:fast?.63:.59))
-   const release=rapid?smooth((p-.11)/.61):smooth(p/(fast?.79:.86))
+   // Give the first ribs of the tunnel and the narrow orbit strokes
+   // time to arrive before erasing the old silhouette.
+   const lag=target===2?.125:target===33||target===4?.085:0
+   const release=rapid?smooth((p-.11)/.61):smooth((p-lag)/((fast?.79:.86)-lag))
    const clear=smooth(p/(rapid?.39:.48))
    for(let i=0;i<base.length;i++){
     if(i===target||!base[i])continue
@@ -4372,7 +4376,10 @@ function createWeave({smooth,nib,ellipse,line}){
    if(p===1){phases[target]=2;weights[target]=1}
    return true
   }
-  const overlap=direct?.58:.68
+  // The lattice spans the screen. Eight filaments cannot carry all
+  // that light alone in the middle, particularly against the noise field.
+  const grid=source===0||target===0
+  const overlap=shower?.68:grid&&!paired?.655:.58
   const out=1-smooth(p/overlap)
   const into=smooth((p-1+overlap)/overlap)
   for(let i=0;i<weights.length;i++)weights[i]=base[i]*out
@@ -7745,6 +7752,35 @@ const scenarioSections=(()=>{
 </script>
 <script>
 'use strict'
+// Claim only on a user's playback request. Navigation, seeks and background
+// retries must never take audio away from a more recently started tab.
+function playbackOwner(onYield){
+ const key='sona.playbackOwner',tab=Math.random().toString(36)
+ let channel,claimId,serial=0
+ try{channel=new BroadcastChannel(key)}catch{}
+ function current(){
+  try{return localStorage.getItem(key)}catch{return null}
+ }
+ function check(id=current()){
+  if(!claimId||!id||id===claimId||current()===claimId)return
+  claimId=null
+  onYield()
+ }
+ if(channel)channel.onmessage=e=>check(e.data)
+ addEventListener('storage',e=>{if(e.key===key)check(e.newValue)})
+ return {
+  check,
+  claim(){
+   claimId=tab+':'+(++serial)
+   try{localStorage.setItem(key,claimId)}catch{}
+   channel?.postMessage(claimId)
+  }
+ }
+}
+
+</script>
+<script>
+'use strict'
 // Persist personal choices across visits. A countdown belongs to one tab only.
 const continuity=(()=>{
  function read(key){
@@ -7805,23 +7841,10 @@ const continuity=(()=>{
   }
  }
 
- // A claim is made on explicit playback, never just by loading a second tab.
- const ownerKey='sona.playbackOwner',tab=Math.random().toString(36)
- let channel,claimId
- try{channel=new BroadcastChannel(ownerKey)}catch{}
- function claim(){
-  claimId=tab+':'+Date.now()
-  try{localStorage.setItem(ownerKey,claimId)}catch{}
-  channel?.postMessage(claimId)
- }
- function yieldTo(id){
-  if(!id||id===claimId)return
-  try{if(localStorage.getItem(ownerKey)===claimId)return}catch{}
+ const {claim,check}=playbackOwner(()=>{
   room.stopTrial(false)
   if(playing)pause()
- }
- if(channel)channel.onmessage=e=>yieldTo(e.data)
- addEventListener('storage',e=>{if(e.key===ownerKey)yieldTo(e.newValue)})
+ })
 
  // An interrupted hardware device may leave the context suspended after sleep.
  // A browser can leave resume() pending indefinitely when no device is available.
@@ -7858,10 +7881,7 @@ const continuity=(()=>{
  function reconcile(){
   // A frozen tab may miss timer ticks. Reconcile with the audio clock, and
   // never resume a paused session or one another tab has taken over.
-  try{
-   const owner=localStorage.getItem(ownerKey)
-   if(playing&&owner&&owner!==claimId){yieldTo(owner);return}
-  }catch{}
+  check()
   if(limit)tick()
   wake()
  }
@@ -8291,7 +8311,7 @@ const sequences=(()=>{
   root.querySelector('.now')?.scrollIntoView({block:'nearest'})
  }
  link.onclick=list
- return {planAhead,takePrepared,focusPlan,focusSummary,get focus(){return !!run?.focus},phaseName,get active(){return !!run},get done(){return done},hasNext,advance,progress,status,leave,repeat,snapshot,restore,
+ return {planAhead,takePrepared,focusPlan,focusSummary,get focus(){return !!run?.focus},phaseName,cycleLabel,get active(){return !!run},get done(){return done},hasNext,advance,progress,status,leave,repeat,snapshot,restore,
   init(fn){home=fn}}
 })()
 
@@ -8574,6 +8594,7 @@ const room=(()=>{
    waiting=setTimeout(()=>{
     play.classList.add('pending')
     play.setAttribute('aria-busy','true')
+    miniPlayer.update()
    },300)
   }
   const label=isLoading?'Подготовка звука · Отменить':sequences.done?(sequences.focus?'Повторить циклы':'Повторить последовательность'):finished?'Повторить · '+record.minutes+' мин':playing?'Пауза':'Играть'
@@ -9037,12 +9058,16 @@ const miniPlayer=(()=>{
  function update(){
   if(!win||win.closed||!refs)return
   const {name,time,button}=refs
-  const title=$('#modeTitle').textContent
+  const full=$('#modeTitle').textContent
+  const title=win.innerWidth<330&&mainIndex()===solfeggio.id?'Тоны · '+record.t.label:full
   if(name.textContent!==title)name.textContent=title
-  const status=sequences.done?(sequences.focus?'Все циклы завершены':'Последовательность завершена'):finished?'Сеанс завершён':limit?format(Math.ceil(room.left())):playing?'Играет':'На паузе'
+  const phase=sequences.focus&&playing?sequences.cycleLabel()+' · ':playing?'':'Пауза · '
+  const pending=$('#play').classList.contains('pending')
+  const status=pending?'Подготовка звука…':sequences.done?(sequences.focus?'Все циклы завершены':'Последовательность завершена'):finished?'Сеанс завершён':limit?phase+format(Math.ceil(room.left()-1e-7)):playing?'Играет':'На паузе'
   if(time.textContent!==status)time.textContent=status
   const label=$('#play').getAttribute('aria-label')
   if(button.getAttribute('aria-label')!==label)button.setAttribute('aria-label',label)
+  if(refs.pendingAudio!==pending){refs.pendingAudio=pending;button.setAttribute('aria-busy',String(pending))}
   if(refs.playing!==playing){
    refs.playing=playing
    button.innerHTML=room.icon(playing?'pause':'play')
@@ -9085,21 +9110,23 @@ const miniPlayer=(()=>{
   doc.title='Sona'
   doc.documentElement.lang='ru'
   const style=doc.createElement('style')
-  style.textContent='*{box-sizing:border-box}body{margin:0;color:white;background:black;display:flex;flex-direction:column;align-items:center;height:100dvh;font:14px system-ui}canvas{width:100%;min-height:0;flex:1}section{display:flex;align-items:center;width:100%;gap:10px;padding:8px 16px 14px}div{flex:1;min-width:0}strong{font-weight:500}small{display:block;color:#bbb;margin-top:3px;font-variant-numeric:tabular-nums}button{display:grid;place-items:center;cursor:pointer;background:none;border:0;color:#ccc;width:36px;height:36px;border-radius:50%}button:last-child{background:#fff;color:#000}svg{width:18px;height:18px}button:hover{opacity:.75}button:active svg{scale:.9}button:focus-visible{outline:1px solid white;outline-offset:3px}@media(prefers-reduced-motion:no-preference){button{transition:opacity .2s}button svg{transition:scale .15s}}'
+  style.textContent='*{box-sizing:border-box}body{margin:0;color:white;background:black;display:flex;flex-direction:column;align-items:center;height:100dvh;font:14px system-ui}canvas{width:100%;min-height:0;flex:1}section{display:flex;align-items:center;width:100%;gap:10px;padding:8px 16px 14px}div{flex:1;min-width:0}strong,small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}strong{font-weight:500}small{color:#bbb;margin-top:3px;font-variant-numeric:tabular-nums}button{flex:none;display:grid;place-items:center;cursor:pointer;background:none;border:0;color:#ccc;width:36px;height:36px;border-radius:50%}button:last-child{background:#fff;color:#000}svg{width:18px;height:18px}button:hover{opacity:.75}button[aria-busy=true]{background:#ccc}@media(max-width:329px),(max-height:200px){section{padding:5px 10px 9px;gap:4px}body{font-size:13px}}button:active svg{scale:.9}button:focus-visible{outline:1px solid white;outline-offset:3px}@media(prefers-reduced-motion:no-preference){button{transition:opacity .2s}button svg{transition:scale .15s}}'
   doc.head.append(style)
   doc.body.innerHTML='<canvas></canvas><section><div><strong></strong><small></small></div><button aria-label="К плееру">'+room.icon('expandWindow')+'</button><button></button></section>'
   const get=s=>doc.querySelector(s)
   refs={c:get('canvas'),name:get('strong'),time:get('small'),button:get('button:last-child')}
   get('button').onclick=()=>{window.focus();win.close()}
   refs.button.onclick=()=>$('#play').click()
-  doc.onkeydown=e=>{if(e.code==='Space'){e.preventDefault();if(!e.repeat)refs.button.click()}}
+  doc.onkeydown=e=>{if(e.code==='Space'&&e.target.tagName!=='BUTTON'){e.preventDefault();if(!e.repeat)refs.button.click()}}
   draw=refs.c.getContext('2d')
   const current=win
   const fit=()=>{
    if(current!==win)return
+   update()
    const c=refs.c,d=win.devicePixelRatio
-   c.width=Math.round(c.clientWidth*d)
-   c.height=Math.round(c.clientHeight*d)
+   const w=Math.round(c.clientWidth*d),h=Math.round(c.clientHeight*d)
+   if(c.width===w&&c.height===h)return
+   c.width=w;c.height=h
    mirror()
    if(document.hidden)invalidateSize()
   }
@@ -9163,11 +9190,12 @@ const miniPlayer=(()=>{
    held=false
    if(e.pointerType!=='mouse')hold=setTimeout(()=>{held=true;label(el)},380)
   }
-  el.onpointercancel=el.onpointerup=()=>{clearTimeout(hold);if(held)touchTimer=setTimeout(hideLabel,850)}
+  el.onpointerup=()=>{clearTimeout(hold);if(held)touchTimer=setTimeout(hideLabel,850)}
+  el.onpointercancel=()=>{clearTimeout(hold);held=false;hideLabel()}
   el.oncontextmenu=e=>e.preventDefault()
   el.dataset.index=i
   el.addEventListener('pointerenter',e=>{if(e.pointerType==='mouse')label(el)})
-  el.addEventListener('pointerleave',hideLabel)
+  el.addEventListener('pointerleave',e=>{if(e.pointerType==='mouse')hideLabel()})
   el.onfocus=()=>{if(el.matches(':focus-visible'))label(el)}
   el.onblur=hideLabel
   buttons.set(i,el)
@@ -9342,15 +9370,45 @@ const miniPlayer=(()=>{
   shelf.scrollTop=0
   reveal()
  }
- // The miniature uses the selected score on its own timeline. No audio
- // context is needed to browse and closing the plan stops its frame loop.
+ // Run just one clock for visible previews. Stop immediately on close
+ // and preserve the current phase across a motion preference change.
+ const previews=new Map()
+ let previewFrame
+ function requestPreview(){
+  if(!previewFrame&&shelf.open)previewFrame=requestAnimationFrame(paintPreviews)
+ }
+ function paintPreviews(now){
+  previewFrame=null
+  for(const [canvas,item] of previews){
+   if(!shelf.open||!canvas.isConnected){
+    visibility.unobserve(canvas)
+    fitPreview.unobserve(canvas)
+    previews.delete(canvas)
+   }else if(item.visible){
+    item.paint(now)
+    if(!still)requestPreview()
+   }
+  }
+ }
+ const visibility=new IntersectionObserver(entries=>{
+  for(const {target,isIntersecting} of entries){
+   const item=previews.get(target)
+   if(item)item.visible=isIntersecting
+  }
+  requestPreview()
+ })
+ const fitPreview=new ResizeObserver(entries=>{
+  for(const {target} of entries)previews.get(target)?.fit()
+  requestPreview()
+ })
+ new MutationObserver(()=>{if(previews.size)requestPreview()}).observe(picks,{childList:true,subtree:true})
+ shelf.addEventListener('close',()=>{if(!shelf.open){cancelAnimationFrame(previewFrame);paintPreviews()}})
+ matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change',requestPreview)
  function previewScore(i,canvas){
   const pen=canvas.getContext('2d')
   const draw=scenarioIllustrations(pen,true)[i]
-  const start=performance.now()
-  let units=0
-  function paint(now){
-   if(!shelf.open||!canvas.isConnected)return
+  let units=0,time=2,last=performance.now()
+  function fit(){
    // Match the fitted 12:5 image to device pixels so fine lines survive
    // downsampling even when several canvases share a phone screen.
    const box=canvas.getBoundingClientRect()
@@ -9368,13 +9426,20 @@ const miniPlayer=(()=>{
     pen.fillStyle=pen.strokeStyle='#fff'
     pen.lineCap='round'
    }
+  }
+  function paint(now){
+   if(!still&&now>last&&now-last<150)time+=(now-last)/1000
+   last=now
    pen.clearRect(-4,-2,8,4)
    pen.save()
-   draw(2+(now-start)/1000)
+   draw(time)
    pen.restore()
-   if(!still)requestAnimationFrame(paint)
   }
-  paint(start)
+  fit()
+  paint(last)
+  previews.set(canvas,{paint,fit})
+  visibility.observe(canvas)
+  fitPreview.observe(canvas)
  }
  function plan(i,returnTo=sessions){
   if(i===18&&!(timed()&&record.i===18&&!finished)){

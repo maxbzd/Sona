@@ -5,7 +5,7 @@
 <meta name="theme-color" content="#000">
 <title>Sona · Лаборатория звука</title>
 <link rel="icon" href="../design/sona.svg">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=3">
 <body>
 <header><div><b>SONA</b><span>Лаборатория звука</span></div><a href="../design/">Вернуться в плеер</a></header>
 <main>
@@ -16,11 +16,11 @@
 <section id="sound">
 <div class="row graphHead">
 <div id="charts"><button value="map">Сеанс</button><button value="level">Громкость</button><button value="bands">Частоты</button><button value="density">Плотность</button></div>
-<output id="measure"></output></div>
+<output id="measure" aria-live="off"></output></div>
 <div id="timeline">
 <canvas aria-hidden="true"></canvas><i id="needle"></i>
 <input type="range" id="seek" min="0" step="1" value="0" aria-label="Позиция в сеансе">
-<output id="hover" hidden></output></div>
+<output id="hover" aria-hidden="true" hidden></output></div>
 <div class="row times"><time id="position">00:00:00</time><span id="status" role="status">Подготовка графиков…</span><time id="length"></time></div>
 <div class="controls">
 <div id="tracks" class="switch" role="group" aria-label="Вариант"><button value="0">A</button><button value="1">B</button></div>
@@ -54,5 +54,6 @@
 <script src="../studio/library.js"></script>
 <script src="../studio/long/data/catalog.js"></script>
 <script src="../studio/deep.js?v=93"></script>
-<script type="module" src="lab.mjs"></script>
+<script src="../studio/owner.js"></script>
+<script type="module" src="lab.mjs?v=3"></script>
 </body></html>
