@@ -1,5 +1,9 @@
 name: Sona lab checks
 on:
+  workflow_run:
+    workflows: ['Publish Sona']
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
   push:
     paths:
@@ -12,6 +16,7 @@ permissions:
   contents: read
 jobs:
   lab:
+    if: github.event_name != 'workflow_run'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -20,6 +25,7 @@ jobs:
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             /tests/
+            /windows/bridge.js
             /tools/
             /web/lab/
             /web/design/
@@ -52,4 +58,24 @@ jobs:
         if: always()
         with:
           name: Lab-layouts
+          path: lab-*.png
+
+  public:
+    if: github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /tests/lab.py
+          persist-credentials: false
+      - run: |
+          mkdir -p web
+          python3 -m pip install playwright
+          SONA_TEST_URL=https://maxbzd.github.io/Sona python3 tests/lab.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Published-layouts
           path: lab-*.png

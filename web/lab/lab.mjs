@@ -19,6 +19,7 @@ function save(){
   catch{$('hint').textContent='Хранилище недоступно. Скачайте отчёт.'}
 }
 const wave=new Float32Array(4096),freq=new Float32Array(2048),bands=new Float32Array(48)
+let accent, lastCheck
 const history=[],clamp=n=>Math.min(1,Math.max(0,n))
 function sample(){
   deck.meter.getFloatTimeDomainData(wave)
@@ -37,7 +38,22 @@ function sample(){
     const p=b/sum
     if(p>0)density-=p*Math.log(p)/Math.log(48)
   }
-  history.push({level,density,hz})
+  // Only compare consecutive half-second windows heard without seeking or switching.
+  const t=deck.time,side=deck.side
+  if(history.length>=10 && (!lastCheck||t-lastCheck>.45) && deck.volume){
+    lastCheck=t
+    const previous=history.slice(-10)
+    const mean=a=>10*Math.log10(a.reduce((s,v)=>s+10**(v.level/10),0)/a.length)
+    const left=mean(previous.slice(0,5)),right=mean(previous.slice(-5))
+    const delta=Math.abs(right-left)
+    if(previous[0].side===side&&previous.every(v=>v.audible)&&t-previous[0].t<1.35&&
+        Math.min(left,right)>-60 && delta>Math.max(6,accent?.delta??0)){
+      accent={time:t-.5,side,delta}
+      $('accent').parentElement.hidden=false
+      $('accent').textContent='AB'[side]+' · '+fmt(accent.time)+' · '+delta.toFixed(1)+' дБ'
+    }
+  }
+  history.push({level,density,hz,t,side,audible:!!deck.volume})
   if(history.length>150)history.shift()
 }
 function tick(){
@@ -123,7 +139,7 @@ function draw(){
 }
 function seekTo(t){
   t=Math.max(0,Math.min(deck.duration-1,t))
-  scrub=null;history.length=0;bands.fill(0)
+  scrub=null;lastCheck=0;history.length=0;bands.fill(0)
   if(deck.run)deck.start(t)
   else{deck.position=t;tick()}
 }
@@ -173,6 +189,8 @@ function change(mode,duration,fresh=false,prior){
     if(targets.length || existing)break
   }
   trial=pair
+  accent=null;lastCheck=0
+  $('accent').parentElement.hidden=true
   mark=null;scrub=null;pausedError='';history.length=0;bands.fill(0)
   const pairs=trials.filter(r=>r.mode===mode&&r.duration===duration)
   $('past').parentElement.hidden=pairs.length<2
@@ -207,7 +225,12 @@ async function init(){
   names.forEach((name,i)=>{if(name)$('mode').add(new Option(name,i))})
   change(0,1800)
   play.disabled=false
-  play.onclick=()=>deck.run?deck.stop():deck.start()
+  play.onclick=()=>{
+    history.length=0
+    bands.fill(0)
+    if(deck.run)deck.stop()
+    else deck.start()
+  }
   $('mode').onchange=e=>change(+e.target.value,deck.duration)
   for(const b of buttons('duration'))b.onclick=()=>change(deck.mode,+b.value)
   for(const b of buttons('charts'))b.onclick=()=>chartMode(b.value)
@@ -220,6 +243,10 @@ async function init(){
   $('next').onclick=()=>change(deck.mode,deck.duration,true)
   $('back').onclick=()=>seekTo(deck.time-15)
   $('forward').onclick=()=>seekTo(deck.time+15)
+  $('accent').onclick=()=>{
+    focusSide(accent.side)
+    seekTo(accent.time-2)
+  }
   $('jump').onclick=()=>{
     const target=targets.find(i=>i>deck.time+3)??targets[0]
     if(target!=null)seekTo(Math.max(0,target-1))

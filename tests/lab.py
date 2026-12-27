@@ -4,6 +4,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from threading import Thread
 from pathlib import Path
 import json
+import os
 import shutil
 
 from playwright.sync_api import sync_playwright
@@ -19,6 +20,11 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(SimpleHTTPRequestHandler,direct
     page.on('console',lambda m:print(m.text[:350]) if m.type=='error' else None)
     page.set_default_timeout(15000)
     base=f'http://127.0.0.1:{server.server_port}'
+    deployed=os.environ.get('SONA_TEST_URL')
+    if deployed:
+        base=deployed.rstrip('/')
+    page.route('**/*.mp3*',lambda r:r.abort())
+    page.route('**/*.opus*',lambda r:r.abort())
     page.goto(base+'/lab/')
     page.wait_for_selector('#play:enabled')
     # Preserve scheduling, correction curves and stereo routing, replacing only I/O.
@@ -91,5 +97,29 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(SimpleHTTPRequestHandler,direct
     page.reload()
     page.wait_for_selector('#play:enabled')
     assert not errors, errors
+    if not deployed:
+        page.close()
+        page=browser.new_page(viewport=dict(width=380,height=310))
+        page.on('pageerror',lambda e:errors.append(e.stack))
+        page.goto(base+'/design/')
+        page.wait_for_selector('#launch',state='detached')
+        page.evaluate("""()=>{
+          window.messages=[]
+          window.chrome.webview=new EventTarget()
+          window.chrome.webview.postMessage=data=>messages.push(data)
+          window.send=data=>window.chrome.webview.dispatchEvent(new MessageEvent('message',{data}))
+        }""")
+        js=(root/'windows/bridge.js').read_text()
+        page.evaluate(js.replace('https://maxbzd.github.io',base).replace('/Sona/','/design/'))
+        page.evaluate("send('mini')")
+        page.wait_for_selector('#miniWindow',state='visible')
+        page.click('#miniWindow')
+        assert page.evaluate("messages.includes('mini')")
+        page.evaluate("send('followingMode')")
+        assert page.evaluate("mainIndex()===1 && !playing")
+        page.evaluate("send('normal')")
+        assert page.evaluate("!document.documentElement.hasAttribute('data-mini')")
+        assert not errors, errors
+        print('Windows bridge commands passed')
     browser.close()
     server.shutdown()

@@ -70,3 +70,5 @@ form{display:grid;grid-template-columns:1fr auto;padding:12px;gap:7px}form input
 section+section{padding:18px 0}#answers{width:100%}#answers button{flex:1}#jump{font-size:13px}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+.accents{border-top:1px solid var(--line);padding-top:8px;margin-top:8px}#accent{padding:0 6px;font-size:12px;color:white}
