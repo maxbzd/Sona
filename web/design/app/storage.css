@@ -1,0 +1,21 @@
+#saveSounds .check,#saveSounds[data-state=saved] .arrow{display:none}
+#saveSounds[data-state=saved] .check{display:block}
+#saveSounds[data-state=partial] .arrow{opacity:.5}
+@media(prefers-reduced-motion:no-preference){
+ #saveSounds[data-state=busy] .arrow{animation:download 1.7s ease-in-out infinite}
+ @keyframes download{50%{translate:0 -2px;opacity:.48}}
+}
+dialog[data-panel=offline]{width:min(406px,92vw)}
+#content .soundPack{text-align:center;padding:0 4px 1px}
+.soundBars{
+ margin:14px auto 24px;width:86%;height:clamp(48px,10vh,84px);
+}
+.soundBars svg{width:100%;height:100%;display:block;}
+#fileReveal rect{width:var(--filled)}
+@media(prefers-reduced-motion:no-preference){#fileReveal rect{transition:width .35s ease}}
+#content .soundPack h3{font:500 19px/1.35 Manrope,sans-serif;letter-spacing:-.04em;margin:0;color:white;text-transform:none}
+#content .soundPack p{font-size:14px;line-height:1.55;max-width:300px;margin:10px auto 16px;color:#aaa;text-wrap:balance}
+.soundBytes{font:500 13px/20px Manrope,sans-serif;color:#ddd;font-variant-numeric:tabular-nums;min-height:20px}
+#content .soundPack .primary{width:100%;margin:23px 0 2px;font-size:15px}
+#content .removeSounds{justify-content:center;color:#aaa;width:100%;font-size:13px;margin-top:6px;border-radius:25px}
+@media(max-height:470px){.soundBars{display:none}}

@@ -290,7 +290,7 @@ const room=(()=>{
  const problem=$('#problem'),retry=problem.querySelector('button')
  function connection(){
   const offline=!navigator.onLine||document.documentElement.hasAttribute('data-offline')
-  const offer=offline&&!playing&&!timed()&&!sequences.active&&mainIndex()!==solfeggio.id
+  const offer=offline&&!window.sonaSaved&&!playing&&!timed()&&!sequences.active&&mainIndex()!==solfeggio.id
   if(!offer&&!problem.hasAttribute('data-local'))return
   problem.toggleAttribute('data-local',offer)
   problem.firstChild.textContent=offer?'Нет сети ':'Звук не загрузился '
@@ -725,6 +725,6 @@ const room=(()=>{
   checkpoint()
   window.addEventListener('pagehide',()=>{checkpoint();remember();saveChoice()})
  }
- return {init,sync,progress,stopTrial,leaveToModes,beforeSession,remember,returnBar,resize,duration,saveDuration,elapsed,left,icon,clearAction,
+ return {open,connection,init,sync,progress,stopTrial,leaveToModes,beforeSession,remember,returnBar,resize,duration,saveDuration,elapsed,left,icon,clearAction,
   close,firstTake,failed}
 })()

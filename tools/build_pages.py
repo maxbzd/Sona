@@ -1,6 +1,7 @@
 """Build the public Sona player from the tracked web distribution only."""
 import argparse
 import hashlib
+import json
 from pathlib import Path
 import shutil
 import subprocess
@@ -15,13 +16,36 @@ def installable(html, prefix):
     # other projects on the same origin must not inherit its cache.
     links = (f'<link rel="manifest" href="{prefix}manifest.webmanifest">\n'
              f'<link rel="apple-touch-icon" href="{prefix}sona-192.png">\n')
+    app = WEB / 'design/app'
+    controls = (app / 'storage.js').read_text(encoding='utf-8')
+    style = (app / 'storage.css').read_text(encoding='utf-8')
+    links += f'<style>{style}</style>'
     register = f"""<script>
 if ('serviceWorker' in navigator && isSecureContext && !window.bootFailed) {{
  navigator.serviceWorker.register('{prefix}sw.js', {{updateViaCache:'none'}})
   .catch(error=>console.warn('Офлайн-режим недоступен',error))
+ {controls}
 }}
 </script>"""
     return html.replace('<title>', links + '<title>', 1).replace('</body></html>', register + '</body></html>')
+
+
+def offline_index():
+    # Index only playback dependencies from the public distribution.
+    # Per-file versions let a UI update retain already verified audio.
+    files = {}
+    names = subprocess.check_output(['git', 'ls-files', '-z', 'web/studio'], cwd=ROOT)
+    for name in names.decode().rstrip('\0').split('\0'):
+        source = ROOT / name
+        path = source.relative_to(WEB / 'studio')
+        if 'scenario-bank' in path.parts or source.is_symlink():
+            continue
+        if (path.suffix not in {'.mp3', '.opus', '.bin', '.mjs', '.json'}
+                and not (path.parts[0] == 'long' and path.suffix == '.js')):
+            continue
+        body = source.read_bytes()
+        files[path.as_posix()] = [len(body), hashlib.sha256(body).hexdigest()]
+    return json.dumps(files, separators=(',', ':')).encode()
 
 
 def build_shell(out):
@@ -39,6 +63,9 @@ def build_shell(out):
     for filename in ['manifest.webmanifest', 'sona-192.png', 'sona-512.png', 'sona-mask.png']:
         digest.update((app / filename).read_bytes())
         shutil.copyfile(app / filename, out / filename)
+    inventory = offline_index()
+    (out / 'offline.json').write_bytes(inventory)
+    digest.update(inventory)
     worker = (app / 'sw.js').read_text(encoding='utf-8')
     digest.update(worker.encode())
     (out / 'sw.js').write_text(worker.replace('__BUILD__', digest.hexdigest()[:20]), encoding='utf-8')
