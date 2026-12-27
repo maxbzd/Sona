@@ -160,12 +160,18 @@ function notes(){
 function change(mode,duration,fresh=false,prior){
   deck.stop()
   let pair=prior||!fresh&&trials.findLast(r=>r.mode===mode&&r.duration===duration)
+  const existing=!!pair
   if(!pair){
     pair={mode,duration,seed:random(),guided:random()%2,notes:[],heard:[false,false],date:new Date().toISOString()}
     trials.push(pair)
   }
-  const plans=[0,1].map(i=>timeline(data,mode,duration,pair.seed,i===pair.guided))
-  targets=differences(plans,duration)
+  let plans
+  for(let i=0;i<12;i++){
+    if(i)pair.seed=random()
+    plans=[0,1].map(side=>timeline(data,mode,duration,pair.seed,side===pair.guided))
+    targets=differences(plans,duration)
+    if(targets.length || existing)break
+  }
   trial=pair
   mark=null;scrub=null;pausedError='';history.length=0;bands.fill(0)
   const pairs=trials.filter(r=>r.mode===mode&&r.duration===duration)

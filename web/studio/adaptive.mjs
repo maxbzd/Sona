@@ -103,6 +103,11 @@ export class Guide {
     let cost = .36*similar + this.memory[i]*weight - .23*row[18]*(energy-settle)
     if (this.profile.contour) {
       cost -= .24*row[18]*contour(this.mode, elapsed)
+      if ([4,5].includes(this.mode)) {
+        // Group neighbouring spatial widths without modifying stereo samples.
+        const width = .34 + .16*Math.sin(elapsed/170)
+        cost += .65*Math.abs(row[14]-width)
+      }
       const prior = this.rows[history.at(-1)]
       if (prior && [0,2,3,6,7,12].includes(this.mode)) {
         cost += (this.mode===3 ? .50 : .19)*Math.abs(row[15]-prior[15])

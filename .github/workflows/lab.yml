@@ -26,6 +26,7 @@ jobs:
             /web/studio/*.js
             /web/studio/*.mjs
             /web/studio/*.json
+            /web/studio/balance.csv
             /web/studio/*.css
             /web/studio/*.woff2
             /web/studio/Manrope-OFL.txt
