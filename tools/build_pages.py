@@ -1,5 +1,6 @@
 """Build the public Sona player from the tracked web distribution only."""
 import argparse
+import hashlib
 from pathlib import Path
 import shutil
 import subprocess
@@ -9,17 +10,44 @@ ROOT = Path(__file__).resolve().parents[1]
 WEB = ROOT / 'web'
 
 
-def build(out):
-    if out.exists() and any(out.iterdir()):
-        raise SystemExit('Choose a new or empty output directory')
+def installable(html, prefix):
+    # Only the packed Pages build has a worker. Developer checkouts and
+    # other projects on the same origin must not inherit its cache.
+    links = (f'<link rel="manifest" href="{prefix}manifest.webmanifest">\n'
+             f'<link rel="apple-touch-icon" href="{prefix}sona-192.png">\n')
+    register = f"""<script>
+if ('serviceWorker' in navigator && isSecureContext && !window.bootFailed) {{
+ navigator.serviceWorker.register('{prefix}sw.js', {{updateViaCache:'none'}})
+  .catch(error=>console.warn('Офлайн-режим недоступен',error))
+}}
+</script>"""
+    return html.replace('<title>', links + '<title>', 1).replace('</body></html>', register + '</body></html>')
+
+
+def build_shell(out):
     subprocess.run([sys.executable, ROOT / 'tools/pack-player.py'], check=True)
     bundle = (WEB / 'design/start.html').read_text(encoding='utf-8')
     (out / 'design').mkdir(parents=True, exist_ok=True)
     (out / '.nojekyll').touch()
-    (out / 'design/index.html').write_text(bundle, encoding='utf-8')
+    (out / 'design/index.html').write_text(installable(bundle, '../'), encoding='utf-8')
     # Resolve audio and icon URLs under the repository prefix on both routes.
     root = bundle.replace('../studio/', './studio/').replace('../design/', './design/')
-    (out / 'index.html').write_text(root, encoding='utf-8')
+    (out / 'index.html').write_text(installable(root, './'), encoding='utf-8')
+    app = WEB / 'design/app'
+    digest = hashlib.sha256((out / 'index.html').read_bytes())
+    digest.update((out / 'design/index.html').read_bytes())
+    for filename in ['manifest.webmanifest', 'sona-192.png', 'sona-512.png', 'sona-mask.png']:
+        digest.update((app / filename).read_bytes())
+        shutil.copyfile(app / filename, out / filename)
+    worker = (app / 'sw.js').read_text(encoding='utf-8')
+    digest.update(worker.encode())
+    (out / 'sw.js').write_text(worker.replace('__BUILD__', digest.hexdigest()[:20]), encoding='utf-8')
+
+
+def build(out):
+    if out.exists() and any(out.iterdir()):
+        raise SystemExit('Choose a new or empty output directory')
+    build_shell(out)
     tracked = subprocess.check_output(
         ['git', 'ls-files', '-z', 'web/studio', 'web/design/sona.svg'], cwd=ROOT)
     for name in tracked.decode().rstrip('\0').split('\0'):

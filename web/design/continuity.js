@@ -18,7 +18,7 @@ const continuity=(()=>{
   if(i===10)write('nature',{base:field[0],layers:nature})
   if(i===11)write('noise',colorIndex)
  }
- let current=-1
+ let current=-1,canStep
  function volume(value){
   if(value)write('volume.'+mainIndex(),value)
  }
@@ -38,6 +38,13 @@ const continuity=(()=>{
   if('mediaSession' in navigator){
    try{
     const media=navigator.mediaSession
+    const free=!timed()&&!sequences.active
+    if(free!==canStep){
+     canStep=free
+     for(const [key,id] of [['previoustrack','previousMode'],['nexttrack','followingMode']]){
+      try{media.setActionHandler(key,free?()=>$('#'+id).click():null)}catch{}
+     }
+    }
     const title=sequences.focus&&!sequences.done
      ? titles[18]+' · '+sequences.phaseName()
      : i===solfeggio.id?titles[i]+' · '+record.t.label:titles[i]

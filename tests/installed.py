@@ -1,0 +1,87 @@
+"""Test the packed Pages app at a repository prefix, including offline navigation."""
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+import sys
+from threading import Thread
+
+from playwright.sync_api import sync_playwright
+
+site = Path(sys.argv[1]).resolve()
+assert (site / 'sw.js').is_file(), 'Pass a directory created by tools/build_pages.py'
+assert site.name == 'Sona', 'Use the public Sona/ prefix for this test'
+
+
+class Handler(SimpleHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+
+with ThreadingHTTPServer(('127.0.0.1', 0), partial(Handler, directory=site.parent)) as server:
+    Thread(target=server.serve_forever, daemon=True).start()
+    base = f'http://127.0.0.1:{server.server_port}/Sona/'
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(executable_path='/usr/bin/chromium',
+                                     args=['--no-sandbox', '--mute-audio'])
+        context = browser.new_context(viewport=dict(width=1440, height=900))
+        page = context.new_page()
+        page.set_default_timeout(12000)
+        errors = []
+        page.on('pageerror', lambda error: errors.append(str(error)))
+        page.goto(base + 'design/')
+        page.wait_for_function('navigator.serviceWorker.controller !== null')
+        assert page.evaluate('navigator.serviceWorker.controller.scriptURL') == base + 'sw.js'
+        manifest = page.evaluate("document.querySelector('link[rel=manifest]').href")
+        assert manifest == base + 'manifest.webmanifest'
+        data = context.request.get(manifest).json()
+        assert data['scope'] == './' and data['display'] == 'standalone'
+        for icon in data['icons']:
+            assert page.evaluate("""async url=>{
+                const img=new Image();img.src=url;await img.decode()
+                return img.naturalWidth+'x'+img.naturalHeight
+            }""", base + icon['src']) == icon['sizes']
+        assert page.evaluate("""async()=> (await caches.keys()).length===1 &&
+          (await (await caches.open((await caches.keys())[0])).keys())
+           .every(r=>!r.url.includes('/studio/'))""")
+        # Close the online document. No in-memory player state can help offline.
+        page.close()
+        context.set_offline(True)
+        for route in ['', 'design/?mode=6', '?mode=33']:
+            page = context.new_page()
+            page.on('pageerror', lambda error: errors.append(str(error)))
+            response = page.goto(base + route)
+            assert response.from_service_worker
+            page.wait_for_selector('#launch', state='detached')
+            assert page.evaluate('!playing && !window.bootFailed')
+            if page.evaluate('mainIndex()!==solfeggio.id'):
+                page.click('#problem[data-local] button')
+            page.wait_for_function('mainIndex()===solfeggio.id && !playing')
+            assert not page.is_visible('#problem')
+            page.click('#play')
+            page.wait_for_function('playing && !loading && unit.sources.length>0 && f1>0')
+            pitches = set()
+            for _ in range(9 if not route else 1):
+                pitches.add(page.evaluate('unit.current.hz'))
+                page.click('#next')
+                page.wait_for_function('!loading && unit.current===record.t')
+            if not route:
+                assert pitches == {174, 285, 396, 417, 528, 639, 741, 852, 963}
+            page.click('#play')
+            page.wait_for_function('!playing')
+            page.click('#quickTimer')
+            page.keyboard.press('Escape')
+            page.close()
+        context.set_offline(False)
+        page = context.new_page()
+        page.goto(base + '?mode=0')
+        page.wait_for_selector('#launch', state='detached')
+        assert page.evaluate("mainIndex()===0 && !playing && $('#problem').hidden")
+        context.set_offline(True)
+        page.wait_for_selector('#problem[data-local]')
+        context.set_offline(False)
+        page.wait_for_selector('#problem', state='hidden')
+        assert page.evaluate("mainIndex()===0 && !playing && !document.documentElement.hasAttribute('data-offline')")
+        assert not errors, errors
+        browser.close()
+    server.shutdown()
+print('Manifest, icons, both offline routes, local tones, pause and network recovery passed')

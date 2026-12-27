@@ -283,11 +283,25 @@ const room=(()=>{
   if(!timed()&&record&&record.g.takes.length===1)$('#next').hidden=true
   progress()
   if(finished&&dlg.open&&view===sessionControls)repaint()
+  connection()
+ }
+ // Offer the locally synthesised mode without interrupting a session,
+ // replacing the saved selection or starting sound on the user's behalf.
+ const problem=$('#problem'),retry=problem.querySelector('button')
+ function connection(){
+  const offline=!navigator.onLine||document.documentElement.hasAttribute('data-offline')
+  const offer=offline&&!playing&&!timed()&&!sequences.active&&mainIndex()!==solfeggio.id
+  if(!offer&&!problem.hasAttribute('data-local'))return
+  problem.toggleAttribute('data-local',offer)
+  problem.firstChild.textContent=offer?'Нет сети ':'Звук не загрузился '
+  txt(retry,offer?'Открыть тоны офлайн':'Повторить')
+  problem.hidden=!offer
  }
  function failed(){
   clearAction()
   $('#problem').dataset.mode=mainIndex()
   $('#problem').hidden=false
+  connection()
   if(body.classList.contains('cinema'))$('#restore').click()
   miniPlayer.update()
  }
@@ -452,7 +466,9 @@ const room=(()=>{
  }
  function timer(){
   heading('Таймер выключения')
-  const initial=limit?Math.max(1,Math.ceil(left()/60)):read('timerMinutes',30)
+  const key='timerMinutes.'+mainIndex()
+  const saved=read(key,read('timerMinutes',30))
+  const initial=limit?Math.max(1,Math.ceil(left()/60)):Number.isInteger(saved)&&saved>0&&saved<=240?saved:30
   content.innerHTML=`
    <div class="digits">
     <button aria-label="Уменьшить на минуту">−</button>
@@ -556,7 +572,7 @@ const room=(()=>{
   apply.textContent=limit?'Обновить таймер':'Установить таймер'
   apply.onclick=()=>{
    if(!input.reportValidity())return
-   write('timerMinutes',value)
+   write(key,value)
    resetClock(value,!playing||!!loading)
    close()
   }
@@ -645,7 +661,15 @@ const room=(()=>{
   play.onclick=()=>sequences.done?sequences.repeat():toggle()
   $('#quickTimer').onclick=()=>open(timer)
   timeline.onclick=()=>sequences.active?browse(true):open(timed()?sessionControls:timer)
-  $('#problem button').onclick=()=>play.click()
+  retry.onclick=()=>{
+   if(problem.hasAttribute('data-local'))selectMode(solfeggio.id,false)
+   else play.click()
+  }
+  addEventListener('offline',connection)
+  addEventListener('online',()=>{
+   document.documentElement.removeAttribute('data-offline')
+   connection()
+  })
   const volume=$('#vol')
   const updatePct=()=>{
    const pct=$('#volumePct')

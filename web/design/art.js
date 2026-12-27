@@ -272,12 +272,13 @@ let opacity=1
 // context, pen weight and entrance independent, even during a crossfade.
 function drawingTools(pen,mini=false){
  const alphaScale=()=>mini?1:opacity
- function stroke(alpha,w=1){
+ function stroke(alpha,w=1,contour){
   pen.globalAlpha=Math.min(1,Math.max(0,alpha*alphaScale()))
   const weight=mini?Math.max(.013,1.75*Math.min(2,devicePixelRatio)/pen.canvas.height)
                    :(1+.18*accent)*Math.max(1,r/220)/r
   pen.lineWidth=w*weight
-  pen.stroke()
+  if(contour)pen.stroke(contour)
+  else pen.stroke()
  }
  function line(x,y,X,Y,a=.35,w=1){
   pen.beginPath();pen.moveTo(x,y);pen.lineTo(X,Y);stroke(a,w)
@@ -1914,27 +1915,33 @@ const pictures=(()=>{
    pen.fillStyle='#fff'
   }
  }
+ // The longer modulation is evaluated in scene time. Pauses freeze it,
+ // and changing a mix never resets a path or jumps to a new phase.
  function odyssey(t){
+  const fold=.13*sin(t*.043)+px*.18
+  const spread=.12+.075*sin(t*.071)
+  pen.rotate(fold)
   for(let j=0;j<3;j++){
    const h=rise(.15*j,1.05),phase=t*.86+j*.27
-   const at=u=>[1.08*sin(tau*u),(.53+.1*f0)*sin(2*tau*u+.55*sin(phase)+.12*j)]
+   const at=u=>[1.08*sin(tau*u),(.53+.1*f0)*sin(2*tau*u+.55*sin(phase)+spread*j)]
    path(v=>at(v*h),h*(.66-.21*j),1,160)
-   const end=.16*t+j/3
-   trace(at,end-.16*h,end,h,1.85)
+   const end=.16*t+j/3+.06*sin(t*.12+j*2)*smooth(t/8)
+   trace(at,end-(.16+.04*accent)*h,end,h,1.85)
   }
  }
  function orbit(t){
   // Project a tilted orbit with perspective and depth-sorted satellites.
   const dots=[]
-  for(let i=0;i<3;i++)tilt((i-1)*1.02+.17*sin(t*.55),()=>{
+  const fan=1.02+.18*sin(t*.064)
+  for(let i=0;i<3;i++)tilt((i-1)*fan+.17*sin(t*.55)+.24*px,()=>{
    const h=rise(i*.16,1),a=i*2.1+t*(.95+i*.27)
    const at=v=>{
     const z=.85*sin(v),k=1/(1-.23*z)
-    return [.96*k*cos(v),k*sin(v)*(.27+.13*cos(t*.43+i)),z]
+    return [.96*k*cos(v),k*sin(v)*(.27+.13*cos(t*.43+i)+.16*py),z]
    }
    path(u=>at(a-u*tau*h),.38*h)
    const [x,y,z]=at(a)
-   path(u=>at(a-.84*h*u),.96*h,1.65)
+   path(u=>at(a-(.84+.24*shimmer)*h*u),.96*h,1.65)
    dots.push([x,y,z,pen.getTransform(),h])
   })
   dots.sort((a,b)=>a[2]-b[2])
@@ -1948,7 +1955,10 @@ const pictures=(()=>{
   const seconds=t%10
   const breath=smooth(seconds<4?seconds/4:(10-seconds)/6)
   const phase=tau*t/10
+  const layers=[]
   const shift=cos(phase/2)
+  const season=sin(t*.047)*smooth((t-12)/23)
+  pen.rotate(.14*season+.08*px)
   const scale=Math.min(1+.21*immersion,width*.445/(1.14*r))
   pen.scale(scale,scale)
   for(let i=0;i<8;i++){
@@ -1957,7 +1967,7 @@ const pictures=(()=>{
    const depth=group*shift
    const length=(.735+.399*breath)*(1-.095*(1-depth))
    const breadth=.235+.105*breath+.07*group*sin(phase/2)
-   const twist=.42*sin(phase/2)+.15*group*sin(phase)
+   const twist=(.42+.16*season)*sin(phase/2)+.15*group*sin(phase)
    const light=.74+.16*depth+.085*f0+.075*shimmer
    pen.save()
    pen.rotate(i*PI/4-PI/2+group*.105*sin(phase))
@@ -1977,19 +1987,33 @@ const pictures=(()=>{
    ink.addColorStop(.82,'#ffffffff')
    ink.addColorStop(1,'#ffffffcd')
    pen.strokeStyle=ink
-   function petal(u,layer=0){
+   function petal(u){
     const a=tau*u
     const v=.5-.5*cos(a)
     const w=sin(a)
     const x=.074+(length-.074)*v
     const y=breadth*w*(.58+.72*v+.32*depth*(v-.5))
-    const fold=twist*(1-v)+layer*(.065+.055*sin(phase))
+    const fold=twist*(1-v)
     const c=cos(fold),s=sin(fold)
-    return [(x*c-y*s)*(1-.052*layer),x*s+y*c]
+    return [x*c-y*s,x*s+y*c]
+   }
+   // Each contour is a rotation and a slight foreshortening of the
+   // same curve. Project one sample set into all three layers.
+   const key=join===1?i%2:i+2
+   if(!layers[key]){
+    const contour=new Path2D()
+    for(let n=0;n<=100;n++)contour.lineTo(...petal(.5+(n/100-.5)*join))
+    layers[key]=[contour]
+    const angle=(.065+.055*sin(phase))*180/PI
+    for(let j=1;j<=2;j++){
+     const layer=new Path2D()
+     layer.addPath(contour,new DOMMatrix().scale(1-.052*j,1).rotate(angle*j))
+     layers[key].push(layer)
+    }
    }
    for(let j=2;j>=0;j--){
     const alpha=j===0?1:j===1?.31:.12
-    path(u=>petal(.5+(u-.5)*join,j),Math.sqrt(join)*light*alpha,j?1:1.43,100)
+    stroke(Math.sqrt(join)*light*alpha,j?1:1.43,layers[key][j])
    }
    if(i%2===0){
     const u=loop(t/8+(i%4)/4+.29)
@@ -2007,6 +2031,8 @@ const pictures=(()=>{
   const zoom=1+.085*immersion
   const scale=Math.min(1,span/1.55)
   const phase=tau*t/10
+  // Separate the pendulums gradually, then bring them back together.
+  const spacing=.67+.28*sin(t*.058)*smooth(t/16)
   const pitch=.59,vertical=Math.sqrt(1-pitch*pitch)
   const lateral=.39*span/2.52
   const forward=Math.sqrt(1-lateral*lateral)
@@ -2018,7 +2044,7 @@ const pictures=(()=>{
    const length=1.98-.105*i
    const pivot=.22-length*vertical
    const drop=-.23*(1-join)
-   const angle=.29*sin(phase-(i-3)*.67)
+   const angle=.29*sin(phase-(i-3)*spacing)
    const z=length*sin(angle)
    const y=length*(cos(angle)-1)
    const perspective=1/(1-.045*(vertical*forward*z-pitch*y))
@@ -2039,7 +2065,8 @@ const pictures=(()=>{
    pen.fillStyle='#000'
    point(X,Y,radius,join)
    pen.fillStyle=pen.strokeStyle='#fff'
-   point(X,Y,radius,join*(.07+.36*depth))
+   const crest=bell(loop(t/10-i*.095))**6
+   point(X,Y,radius,join*(.07+.36*depth+crest*(.13+.25*shimmer)))
    ring(X,Y,radius,join*(.52+.24*depth),1.15)
   }
  }
