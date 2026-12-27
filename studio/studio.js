@@ -256,13 +256,7 @@ async function sample(t,loop=true){
 function following(u,current){
  const list=current.g.takes
  if(!u.pool.length)u.pool=list.filter(x=>x!==current.t)
- const refs=t=>t.similar.split(', ').map(x=>x.trim())
- const matches=(t,x)=>refs(t).some(y=>y===String(x.n)||y===x.file.slice(0,-4))
- const fresh=u.pool.filter(t=>!matches(current.t,t)&&!matches(t,current.t))
- const choices=fresh.length?fresh:u.pool
- const t=u.guide?choices.map(t=>({t,cost:Math.random()*.5+
-    u.guide.cost(list.indexOf(t),u.recent,ctx.currentTime-u.anchor)}))
-    .sort((a,b)=>a.cost-b.cost)[0].t:choices[Math.floor(Math.random()*choices.length)]
+ const t=pickClip(list,u.pool,current.t,u.guide,u.recent,ctx.currentTime-u.anchor)
  u.pool.splice(u.pool.indexOf(t),1)
  return {...current,t}
 }
@@ -483,7 +477,7 @@ async function prepareGuide(u,index,items,session){
  let timer
  try{
   const load=async()=>{
-   const {prepare,shade}=await import((globalThis.sonaStudioRoot||'./')+'adaptive.mjs?v=1')
+   const {prepare,shade}=await import((globalThis.sonaStudioRoot||'./')+'adaptive.mjs?v=2')
    return {guide:await prepare(index,items,limit,signal,session?.profile),shade}
   }
   const optional=new Promise((_,reject)=>{timer=setTimeout(reject,2500)})
