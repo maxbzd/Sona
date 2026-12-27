@@ -1,0 +1,40 @@
+name: Sona Windows x64
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'windows/**'
+      - '.github/workflows/windows.yml'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            windows
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - run: |
+          node --check windows/bridge.js
+          if ($LASTEXITCODE) { throw 'Invalid bridge' }
+          dotnet build windows/Sona.csproj -c Release
+          if ($LASTEXITCODE) { throw 'Build failed' }
+          $dir = 'windows/bin/Release/net48'
+          foreach ($file in 'Sona.exe','Microsoft.Web.WebView2.Core.dll','Microsoft.Web.WebView2.WinForms.dll','WebView2Loader.dll') {
+            if (!(Test-Path "$dir/$file")) { throw "Missing $file" }
+          }
+          Copy-Item windows/README.md $dir
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Sona-Windows-x64
+          path: |
+            windows/bin/Release/net48/Sona.exe*
+            windows/bin/Release/net48/*.dll
+            windows/bin/Release/net48/README.md
