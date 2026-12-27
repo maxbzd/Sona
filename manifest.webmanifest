@@ -1,0 +1,23 @@
+{
+  "id": "./",
+  "name": "Sona — звуковые пространства",
+  "short_name": "Sona",
+  "description": "Звук для фокуса, отдыха и сна. Тоны Сольфеджио доступны без интернета.",
+  "lang": "ru",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#000000",
+  "theme_color": "#000000",
+  "icons": [
+    {"src":"sona-192.png","sizes":"192x192","type":"image/png"},
+    {"src":"sona-512.png","sizes":"512x512","type":"image/png"},
+    {"src":"sona-mask.png","sizes":"512x512","type":"image/png","purpose":"maskable"}
+  ],
+  "shortcuts": [
+    {"name":"Фокус","url":"./?mode=0"},
+    {"name":"Таймер фокуса","url":"./?menu=focus-timer"},
+    {"name":"Сон","url":"./?mode=12"},
+    {"name":"Тоны без интернета","url":"./?mode=33"}
+  ]
+}
