@@ -29,7 +29,7 @@ namespace Sona {
         }
     }
 
-    sealed class Player : Form {
+    sealed partial class Player : Form {
         const string Home = "https://maxbzd.github.io/Sona/";
         readonly WebView2 browser = new WebView2 { Dock = DockStyle.Fill, DefaultBackgroundColor = Color.Black, AllowExternalDrop = false };
         readonly NotifyIcon tray;
@@ -62,6 +62,9 @@ namespace Sona {
             tray = new NotifyIcon { Icon=Icon, Text="Sona", ContextMenuStrip=menu, Visible=true };
             tray.MouseClick+=(_,e)=>{if(e.Button==MouseButtons.Left)Restore();};
             Shown+=Initialize;
+#if SONA_SMOKE
+            Shown+=TestWindow;
+#endif
         }
         protected override void OnHandleCreated(EventArgs e) {
             base.OnHandleCreated(e);

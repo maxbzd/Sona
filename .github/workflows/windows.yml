@@ -15,13 +15,16 @@ jobs:
       - uses: actions/checkout@v4
         with:
           sparse-checkout: |
-            windows
+            /windows/
+            /web/design/app/sona-192.png
           sparse-checkout-cone-mode: false
           persist-credentials: false
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '8.0.x'
       - run: |
+          # Wrap the existing app PNG in an ICO directory for the shell and tray.
+          python -c "import pathlib,struct; p=pathlib.Path('web/design/app/sona-192.png').read_bytes(); pathlib.Path('windows/Sona.ico').write_bytes(struct.pack('<HHHBBBBHHII',0,1,1,192,192,0,0,1,32,len(p),22)+p)"
           node --check windows/bridge.js
           if ($LASTEXITCODE) { throw 'Invalid bridge' }
           dotnet build windows/Sona.csproj -c Release
@@ -38,3 +41,15 @@ jobs:
             windows/bin/Release/net48/Sona.exe*
             windows/bin/Release/net48/*.dll
             windows/bin/Release/net48/README.md
+      - name: Check tray and WebView2 using the local oscillator
+        run: |
+          dotnet build windows/Sona.csproj -c Release --no-restore -o smoke -p:DefineConstants=SONA_SMOKE
+          if ($LASTEXITCODE) { throw 'Smoke build failed' }
+          $app = Start-Process -PassThru -FilePath "$pwd/smoke/Sona.exe" -WorkingDirectory "$pwd/smoke"
+          if (!$app.WaitForExit(80000)) {
+            $app.Kill()
+            throw 'WebView2 test timed out'
+          }
+          $result = Get-Content smoke/smoke.txt -Raw
+          Write-Output $result
+          if (!$result.StartsWith('PASS')) { throw 'Windows smoke test failed' }
