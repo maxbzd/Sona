@@ -12,9 +12,10 @@ with sync_playwright() as pw:
       const get=fetch, calls=[]
       let truncateBackup=false
       window.fetch=async (url,opts)=>{
-        calls.push(url)
+        const path=new URL(url,document.baseURI).pathname
+        calls.push(path)
         const response=await get(url,opts)
-        if(url.startsWith('compat/')&&!truncateBackup)return response
+        if(url.includes('/compat/')&&!truncateBackup)return response
         return new Response((await response.arrayBuffer()).slice(0,155000))
       }
       const signal=new AbortController().signal
@@ -22,15 +23,27 @@ with sync_playwright() as pw:
       for(const item of tests){
         const buffer=item.phase!=null?await readDeep(item,signal):(await readLead(item,signal)).buffer
         if(buffer.numberOfChannels!==2||buffer.duration<50)throw Error(item.file)
-        if(!calls.at(-1).startsWith('compat/')||needsMP3)throw Error('Wrong fallback')
+        if(!calls.at(-1).includes('/compat/')||needsMP3)throw Error('Wrong fallback')
         try{completeTake(item,{numberOfChannels:1,duration:200});return 'mono'}catch{}
       }
       truncateBackup=true
       for(const item of [referenceEntry,...tests]){
         try{await readLead(item,signal);return 'short '+item.file}catch{}
       }
+      const t=groups[16].takes[0]
+      for(const loop of [false,true]){
+        try{await sample(t,loop);return 'short catalog'}catch{}
+        if(cache.has(t.file+(loop?'loop':'raw')))return 'cached truncated recording'
+      }
+      try{await playOriginal({serial:revision,sources:[],bus:ctx.createGain()});return 'short reference'}catch{}
+      if(originalBuffer)return 'cached truncated reference'
+      window.fetch=async url=>new Response(await (await get(url)).arrayBuffer(),{status:206})
+      try{await sample(t,false);return 'partial HTTP response'}catch{}
+      window.fetch=get
+      const recovered=await sample(t,false)
+      if(Math.abs(recovered.duration-t.seconds)>.15)return 'retry failed'
       return 'ok'
     }""")
     assert result=='ok', result
-    print('Incomplete leads, body, stereo and per-file fallback passed')
+    print('Incomplete leads, body, stereo, reference, catalog retries and per-file fallback passed')
     browser.close()
