@@ -114,7 +114,20 @@ function setVolume(v){
  window.sonaStage?.continuity?.volume(v)
  if(level)previous=level
  level=v;try{localStorage.setItem('sona.volume.v2',String(v))}catch{}
- if(master&&playing)ramp(master.gain,v,.045);show()
+ if(v){
+  // A manual decrease applies immediately, including any outgoing tails.
+  const adjust=(gain,target)=>{
+   // A paused audio clock would defer the whole ramp until playback resumes.
+   if(ctx.state==='suspended'){
+    gain.cancelScheduledValues(ctx.currentTime)
+    gain.setValueAtTime(target,ctx.currentTime)
+   }else ramp(gain,target,.045)
+  }
+  if(unit?.volume)adjust(unit.volume.gain,loading?Math.min(v,unit.volume.gain.value):v)
+  for(const old of tails)if(old.volume.gain.value>v)adjust(old.volume.gain,v)
+ }
+ if(master&&playing)ramp(master.gain,v?1:0,.045)
+ show()
 }
 $('#mute').onclick=()=>setVolume(level?0:previous)
 $('#vol').oninput=e=>setVolume(+e.target.value/100)
@@ -123,10 +136,18 @@ $('#full').onclick=async()=>{
  catch{toast('Полный экран недоступен')}
 }
 document.onfullscreenchange=()=>labelAction($('#full'),document.fullscreenElement?'Свернуть':'На весь экран')
+function hold(p,at){
+ // Preserve the interrupted curve through the last sample of this quantum.
+ const value=p.value
+ if(p.cancelAndHoldAtTime)p.cancelAndHoldAtTime(at)
+ else p.cancelScheduledValues(at)
+ p.setValueAtTime(value,at)
+ return value
+}
 function ramp(p,v,t=.23){
- // Cancelling a linear ramp drops its endpoint and can restore the old gain.
- const at=ctx.currentTime,current=p.value
- p.cancelScheduledValues(at);p.setValueAtTime(current,at);p.setTargetAtTime(v,at,t)
+ const at=ctx.currentTime
+ hold(p,at)
+ p.setTargetAtTime(v,at,t)
 }
 const cache=new Map()
 // Reviewed impulses in the original MP3 decodes. Only touch ±3 ms and
@@ -378,32 +399,56 @@ function init(){
  analysis=ctx.createAnalyser();analysis.fftSize=2048;analysis.smoothingTimeConstant=.68
  master=ctx.createGain();master.gain.value=0
  window.sonaStage?.continuity?.observe()
- cutoff=ctx.createGain();analysis.connect(master).connect(protect).connect(cutoff).connect(ctx.destination)
+ cutoff=ctx.createGain();master.connect(protect).connect(cutoff).connect(ctx.destination)
 }
-function retire(u,before=0,blend=0){
+// Keep the visual meter upstream of volume. The master handles mute and
+// transport only, so a delayed scene cannot amplify the one still playing.
+function routeMix(bus,value){
+ const volume=ctx.createGain()
+ volume.gain.value=value
+ bus.connect(analysis)
+ bus.connect(volume).connect(master)
+ return volume
+}
+const tails=new Set()
+// Piecewise ramps can be interrupted at any sample, even during fast skips.
+function powerFade(g,curve,scale,at,span){
+ g.setValueAtTime(scale*curve[0],at)
+ for(let j=4;j<curve.length;j+=4)g.linearRampToValueAtTime(scale*curve[j],at+span*j/(curve.length-1))
+}
+function fadeTail(u,now,before,span,at){
+ const gain=u.bus.gain
+ // Bound the lifetime of a fading source even under continuous skipping.
+ const end=before?Math.max(now,before-.01):Math.min(u.releaseBy,at+span)
+ if(!before&&end<=at+.02)return
+ const value=hold(gain,now)
+ if(before)gain.linearRampToValueAtTime(0,end)
+ else powerFade(gain,fadeOut,value,at,end-at)
+ u.clock.stop(end)
+}
+function releaseTail(u){
+ u.clock.onended=null
+ tails.delete(u)
+ u.sources.forEach(s=>{s.stop();s.disconnect()})
+ u.bus.disconnect();u.volume?.disconnect();u.clock.disconnect()
+}
+function retire(u,before=0,blend=0,at=ctx.currentTime){
  if(!u||u.dead)return
  u.upcoming=null
  u.dead=true;u.request?.abort();u.startup?.abort()
  const now=ctx.currentTime
- const end=before?Math.max(now,before-.01):now+1.7
- if(before){
-  // Silence the outgoing take before the new Focus onset, even on restart.
-  const gain=u.bus.gain
-  gain.cancelScheduledValues(now)
-  gain.setValueAtTime(gain.value,now)
-  gain.linearRampToValueAtTime(0,end)
- }else if(blend){
-  const gain=u.bus.gain
-  gain.cancelScheduledValues(now)
-  gain.setValueAtTime(gain.value,now)
-  gain.linearRampToValueAtTime(0,now+blend)
- }else ramp(u.bus.gain,0,.21)
-
- const clock=ctx.createConstantSource()
- clock.connect(u.bus);clock.offset.value=0;clock.start();clock.stop(end)
- clock.onended=()=>{
-  u.sources.forEach(s=>{s.stop();s.disconnect()})
-  u.bus.disconnect();clock.disconnect()
+ u.releaseBy=now+1.7
+ const clock=u.clock=ctx.createConstantSource()
+ clock.connect(u.bus);clock.offset.value=0;clock.start()
+ clock.onended=()=>releaseTail(u)
+ if(before||blend){
+  // Redirect the entire audible mix, not just the most recent source.
+  for(const tail of tails)fadeTail(tail,now,before,blend,at)
+  fadeTail(u,now,before,blend,at)
+  if(u.volume)tails.add(u)
+ }else{
+  ramp(u.bus.gain,0,.21)
+  clock.stop(u.releaseBy)
  }
 }
 async function bed(u,t,i,v){
@@ -507,12 +552,16 @@ async function build(session){
   }
   if(serial!==revision){retire(u);return}
   const switching=!!unit
-  // Let the outgoing scene cover the rising attack of the incoming one.
-  // A cold start and reference recordings retain their original envelopes.
-  const blend=longSet ? 1.24 : (selection?.session||selection?.interval) ? .62 : 0
-  retire(unit,u.deep||u.original?u.anchor:0,blend)
-  unit=u;u.bus.connect(analysis);ramp(u.bus.gain,1,switching?.26:.055)
-  if(selection?.session||selection?.interval)sessionEnvelope(u)
+  const sessionMix=selection?.session||selection?.interval
+  const onset=u.deep||u.original?u.anchor:0
+  const at=u.mixAt??ctx.currentTime
+  const blend=u.mixAt ? 1.2 : sessionMix ? .62 : .56
+  u.volume=routeMix(u.bus,level)
+  retire(unit,onset,blend,at)
+  unit=u
+  if(sessionMix)sessionEnvelope(u,selection.offset||0,false,switching)
+  else if(switching&&!onset)powerFade(u.bus.gain,fadeIn,1,at,blend)
+  else ramp(u.bus.gain,1,switching?.26:.055)
   if(armed&&playing)resetClock(limit,false,selection?.offset||0)
   queue?.planAhead(u)
   resumeSession=undefined
@@ -525,7 +574,11 @@ function change(session){
  show()
  if(playing)return build(session)
  loading=0;revision++
- if(ctx)retire(unit,ctx.currentTime+.06)
+ if(ctx){
+  retire(unit,ctx.currentTime+.06)
+  // A suspended clock cannot finish an old fade before the next play.
+  if(ctx.state==='suspended')for(const old of tails)releaseTail(old)
+ }
  unit=null
 }
 let pauseTimer
@@ -543,7 +596,7 @@ async function start(session,restart=false){
  }else await ctx.resume()
  if(!playing)return
  if(!limit)clearCue()
- ramp(master.gain,level,.09)
+ ramp(master.gain,level?1:0,.09)
  if(!unit||restart)await build(restart?session:resumeSession)
  else if(armed)resetClock(limit,false,record?.offset||0)
 }
@@ -606,80 +659,6 @@ function slider(name,arr,i,fn){
  el.oninput=()=>{arr[i]=el.value/100;el.style.setProperty('--v',el.value+'%');fn()}
  content.append(label)
 }
-function longDescription(items){
- if(items===extended[12])return items.length+' фрагментов. После вступления музыка постепенно переходит в тихий фон.'
- if(items===extended[6])return items.length+' фрагментов с плавными переходами по 10 секунд.'
- if(items===extended[1])return items.length+' фрагментов с переходами в ритме музыки.'
- return (items.length===4?'4 фрагмента':items.length+' фрагментов')+' с плавными переходами по 8 секунд.'
-}
-function mixer(){
- openPanel(window.sonaStage?.addSettings?'Настройки':'Микшер')
- window.sonaStage?.addSettings?.(content)
- if(timed()){
-  textLine('Вступление проигрывается один раз. Основной фрагмент повторяется с плавным переходом.')
-  button(content,'Настроить сценарий',()=>configure(record.i,record.minutes))
-  if(!finished)button(content,'Завершить сеанс',()=>{dlg.close();finishClock()})
- }else if(record){
-  if(record.i===11)noisePanel()
-  const longMode=record.direct&&extended[record.i]
-  if(!longMode&&record.g.takes.length>1)button(content,'Смена записей <span>'+(auto?'Авто':'Повтор одной')+'</span>',()=>{auto=!auto;change();mixer()})
-  textLine((longMode?longDescription(longMode)+' ':record.g.takes.length>1&&auto?'Записи режима плавно сменяют друг друга. ':'Фрагмент играет по кругу с плавным переходом. ')+'Сдвигай ползунок вправо, чтобы сделать звук светлее.')
-  slider('Тембр',tone,0,()=>{if(unit?.high)filter(unit)})
-  button(content,'Другие записи',()=>catalog(record.g.scenario))
- }else if(mode===0){
-  textLine(focusProfile==='recording'?'Запись Endel Focus проигрывается по кругу в исходном порядке. Громкость настроена по записям Endel.':'Стрелки запускают новую последовательность фрагментов Endel Focus. Пауза сохраняет место.')
-  for(const [key,label] of [['deep','Длинный сеанс'],['recording','Исходная запись Endel']]){
-   button(content,label+(focusProfile===key?' <span>✓</span>':''),()=>{
-    if(focusProfile===key)return
-    focusProfile=key
-    change();mixer()
-   },focusProfile===key)
-  }
-  button(content,'Фокус на 25 минут <span>▶</span>',()=>{
-   focusProfile='deep';bands.fill(1)
-   dlg.close();resetClock(25,true);start({seed:52120651},true)
-  })
-  if(focusProfile==='deep'){
-   content.append(document.createElement('hr'))
-   ;['Низкие','Средние','Высокие'].forEach((label,i)=>slider(label,bands,i,()=>unit?.setMix?.()))
-   button(content,'Восстановить баланс Focus',()=>{bands.fill(1);unit?.setMix?.();mixer()})
-   button(content,'Вступление при запуске <span>'+(withIntro?'Вкл':'Выкл')+'</span>',()=>{
-    withIntro=!withIntro
-    try{localStorage.setItem(introKey,withIntro?'on':'off')}catch{}
-    mixer()
-   })
-   if(withIntro)textLine('Вступление звучит целиком. Стрелки выбирают другой дубль.')
-   if(unit?.deep&&!loading)button(content,savedFocus?'Заменить сохранённый сеанс':'Сохранить этот сеанс',()=>{
-    if(unit.guide&&!unit.replay)unit.guide.remember(unit.current,'prefer')
-    savedFocus={...(unit.guide?{profile:unit.guide.profile}:{}),version:unit.version,seed:unit.seed,opening:unit.opening,route:unit.route,skip:unit.skipIntro,bands:[...bands]}
-    try{localStorage.setItem(saveKey,JSON.stringify(savedFocus))}
-    catch{toast('Сохранено до закрытия страницы')}
-    mixer()
-    const saved=document.createElement('p');saved.textContent='Сеанс сохранён. Новый заменит его.'
-    content.append(saved)
-   })
-   if(savedFocus&&Number.isInteger(savedFocus.seed)&&savedFocus.bands?.length===3)button(content,'Повторить сохранённый сеанс',()=>{
-    focusProfile='deep';bands.splice(0,3,...savedFocus.bands)
-    dlg.close();start(savedFocus,true)
-   })
-  }
-  button(content,'Другие записи Focus',()=>takes(groups.indexOf(originals[0])))
- }else if(mode<4){
-  textLine(profiles[mode]+' · '+longDescription(extended[mainIndex()]))
-  slider('Тембр',tone,0,()=>{if(unit?.high)filter(unit)})
-  button(content,'Выбрать запись',()=>takes(groups.indexOf(originals[mode])))
- }else{
-  textLine('Основная запись Endel Nature Elements и девять дополнительных записей Endel.')
-  slider('Основа',field,0,()=>{if(unit?.scene===4)ramp(unit.low.gain,field[0]*(unit.factor??1))})
-  nature.forEach((v,i)=>slider(elements[i].label,nature,i,()=>{
-   if(unit?.scene===4)beds(unit).catch(()=>toast('Не удалось загрузить фон'))
-  }))
- }
- content.append(document.createElement('hr'))
- if(!timed()&&!nav){content.append(timerControl);tick()}
- button(content,'Анимация <span>'+(still?'Выкл':'Вкл')+'</span>',()=>{still=!still;mixer()})
-}
-if($('#mixer'))$('#mixer').onclick=mixer
 function choose(i,j){
  leaveSession()
  const g=groups[i];record={g,i,t:g.takes[j]};dlg.close();change();if(!playing)start()
