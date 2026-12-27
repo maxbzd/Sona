@@ -123,7 +123,11 @@ $('#full').onclick=async()=>{
  catch{toast('Полный экран недоступен')}
 }
 document.onfullscreenchange=()=>labelAction($('#full'),document.fullscreenElement?'Свернуть':'На весь экран')
-function ramp(p,v,t=.23){p.cancelScheduledValues(ctx.currentTime);p.setTargetAtTime(v,ctx.currentTime,t)}
+function ramp(p,v,t=.23){
+ // Cancelling a linear ramp drops its endpoint and can restore the old gain.
+ const at=ctx.currentTime,current=p.value
+ p.cancelScheduledValues(at);p.setValueAtTime(current,at);p.setTargetAtTime(v,at,t)
+}
 const cache=new Map()
 // Reviewed impulses in the original MP3 decodes. Only touch ±3 ms and
 // require a sharp, isolated spike at the expected sample in this decode.
@@ -183,8 +187,11 @@ async function sample(t,loop=true){
  }
  const result=(async()=>{
   const r=await fetch((globalThis.sonaStudioRoot||'')+'audio/'+t.file)
-  if(!r.ok)throw Error('Нет записи')
+  if(!r.ok||r.status===206)throw Error('Нет записи')
   const b=await ctx.decodeAudioData(await r.arrayBuffer())
+  // A partial MP3 can decode successfully. Catalogue times are rounded to 0.1 s.
+  if(b.numberOfChannels!==2||Math.abs(b.duration-t.seconds)>.15)
+   throw Error('Неполная стереозапись')
   // One measured stereo gain for the whole take, applied once per decoded buffer.
   const trim=t.gain??1
   if(trim!==1)for(let ch=0;ch<b.numberOfChannels;ch++){
@@ -322,7 +329,7 @@ async function queueClip(u,item,when,overlap,decoded){
 async function playOriginal(u){
  if(!originalBuffer)originalBuffer=(async()=>{
   const bytes=window.focusAudio?fromBase64(window.focusAudio):await soundBytes('reference.mp3')
-  const buffer=await ctx.decodeAudioData(bytes)
+  const buffer=completeTake({offset:0,span:370.3},await ctx.decodeAudioData(bytes))
   const fade=Math.round(.025*buffer.sampleRate)
   for(let ch=0;ch<buffer.numberOfChannels;ch++){
    const pcm=buffer.getChannelData(ch)
@@ -521,7 +528,9 @@ function change(session){
  if(ctx)retire(unit,ctx.currentTime+.06)
  unit=null
 }
+let pauseTimer
 async function start(session,restart=false){
+ clearTimeout(pauseTimer)
  const controls=window.sonaStage?.continuity
  init();controls?.claim();playing=true;show()
  if(controls){
@@ -548,7 +557,8 @@ function pause(){
   unit=null
  }
  playing=false;show();ramp(master.gain,0,.03)
- setTimeout(()=>{if(!playing)ctx.suspend()},180)
+ clearTimeout(pauseTimer)
+ pauseTimer=setTimeout(()=>{if(!playing)ctx.suspend()},180)
 }
 $('#play').onclick=()=>finished?begin(record.i,record.minutes):playing?pause():start()
 document.onkeydown=e=>{if(e.code==='Space'&&!dlg.open&&!e.repeat&&e.target.tagName!=='INPUT'&&!(e.target.tagName==='BUTTON'&&e.target.matches(':focus-visible'))){e.preventDefault();$('#play').click()}}

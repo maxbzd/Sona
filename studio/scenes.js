@@ -106,7 +106,7 @@ function updateProgress(){
 }
 function clearCue(restore=true){
  if(stopCue){stopCue.onended=null;stopCue.stop();stopCue.disconnect();stopCue=null}
- if(cutoff&&restore){cutoff.gain.cancelScheduledValues(ctx.currentTime);cutoff.gain.setTargetAtTime(1,ctx.currentTime,.04)}
+ if(cutoff&&restore)ramp(cutoff.gain,1,.04)
 }
 function resetClock(min,defer=false,elapsed=0){
  clearCue();limit=min;armed=!!min&&(defer||!ctx||!playing)
@@ -409,6 +409,8 @@ function sessionEnvelope(u,elapsed=record.offset||0,editing=false){
  const current=g.value
  g.cancelScheduledValues(t)
  g.setValueAtTime(editing?current:0,t)
+ // The final six seconds use the separate timer fade.
+ if(elapsed>=span-6&&elapsed<span)g.linearRampToValueAtTime(c,t+Math.min(.32,span-elapsed))
  for(let j=1;j<points.length;j++){
   const [at,value]=points[j]
   if(at<=elapsed)continue
