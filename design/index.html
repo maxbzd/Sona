@@ -1476,7 +1476,7 @@ const stageOf=i=>[16,17,18,25,26,28].includes(i)?'work':i===31?'rise':[22,29].in
 const mainIndex=()=>record?record.i:groups.indexOf(originals[mode])
 const timed=()=>!!record?.session
 const sessionLength=()=>lengths[record.i-16]
-let pendingMinutes=0,finished=false,armed=false,cutoff,stopCue
+let finished=false,armed=false,cutoff,stopCue
 function emblem(i){
  const n=3+i%6,k=1+Math.floor(i/6),color=hues[i]
  let lines=''
@@ -1487,26 +1487,7 @@ function emblem(i){
  return '<svg class="orb" viewBox="0 0 56 56" style="color:'+color+'" aria-hidden="true"><g stroke="currentColor" stroke-width="1" opacity=".86" fill="none">'+lines+'</g><circle cx="28" cy="28" r="'+(1.8+i%3*.65)+'" fill="currentColor"/></svg>'
 }
 function browse(scenarios){
- if(window.sonaStage?.browse)return window.sonaStage.browse(scenarios)
- openPanel(scenarios?'Сценарии':'Режимы')
- dlg.classList.add('wide')
- const tabs=document.createElement('div');tabs.className='tabs switch';content.append(tabs)
- button(tabs,'Режимы · 16',()=>browse(false),!scenarios)
- button(tabs,'Сценарии · 17',()=>browse(true),scenarios)
- const sections=scenarios?[
- ['Работа и учёба',[16,17,18,26,28,25]],['Отдых и самочувствие',[19,27,30,20,21,23,24,32]],['Сон и пробуждение',[22,29,31]]
- ]:[['Работа и учёба',[0,1,2,3]],['Отдых',[6,7,8,9]],['Пространство и природа',[4,5,10,11]],['Сон',[12,13,14,15]]]
- for(const [label,indices] of sections){
-  const heading=document.createElement('h3');heading.textContent=label
-  const grid=document.createElement('div');grid.className='grid'
-  content.append(heading,grid)
-  for(const i of indices){
-   const g=groups[i]
-   const sub=g.name+(scenarios?' · '+lengths[i-16]+' мин':'')
-   const el=button(grid,emblem(i)+'<span>'+titles[i]+'<small>'+sub+'</small></span>',()=>scenarios?configure(i):selectMode(i),i===mainIndex())
-   el.dataset.index=i;el.style.setProperty('--tint',hues[i])
-  }
- }
+ return (window.sonaStage?.browse||window.studioBrowse)?.(scenarios)
 }
 function selectMode(i,autoplay=true){
  const g=groups[i],m=originals.indexOf(g)
@@ -1519,34 +1500,14 @@ function selectMode(i,autoplay=true){
  }
  dlg.close();change();if(autoplay&&!playing)start()
 }
-function configure(i,minutes=lengths[i-16]){
- if(window.sonaStage?.configure)return window.sonaStage.configure(i,minutes)
- const editing=timed()&&record.i===i&&!finished
- openPanel(titles[i])
- const info=document.createElement('div')
- info.className='intro';info.innerHTML=emblem(i)+'<span>'+groups[i].name+'</span>'
- content.append(info)
- textLine('Вступление прозвучит один раз, затем основной фрагмент будет плавно повторяться.')
- const options=document.createElement('div');options.className='durations';content.append(options)
- const input=document.createElement('input');input.type='range';input.min=1;input.max=120
- const label=document.createElement('label');label.className='duration'
- const output=document.createElement('span');label.append(output,input)
- const select=n=>{
-  pendingMinutes=n;input.value=n;output.textContent=n+' мин'
-  input.style.setProperty('--v',(n-1)*100/119+'%')
-  for(const b of options.children)b.classList.toggle('active',Number(b.value)===n)
- }
- for(const n of [5,10,15,20,25,30,45,50,60,90])button(options,n,()=>select(n)).value=n
- input.oninput=()=>select(+input.value);select(minutes);content.append(label)
- button(content,svg('play')+(editing?'Начать заново':'Начать')+'<span></span>',()=>begin(i,pendingMinutes)).className='primary'
- if(editing)button(content,playing?'Вернуться к сеансу':'Продолжить сеанс',()=>{dlg.close();if(!playing)start()})
- button(content,'← Все сценарии',()=>browse(true))
+function configure(i,minutes){
+ return (window.sonaStage?.configure||window.studioConfigure)?.(i,minutes)
 }
 function begin(i,min,offset=0,sceneSeed){
  window.sonaStage?.beforeSession?.(i)
  const g=groups[i]
  record={g,i,t:g.takes[0],session:true,minutes:min,offset,sceneSeed};finished=false
- dlg.close();resetClock(min,true);change();if(!playing)start()
+ dlg.close();resetClock(min,true,offset);change();if(!playing)start()
 }
 function leaveSession(){
  if(timed()){window.sonaStage?.remember?.();finished=false;resetClock(0)}
@@ -1562,7 +1523,7 @@ function updateProgress(){
  const progress=$('#progress')
  progress.hidden=!timed()
  if(!timed())return
- const left=finished?0:armed?limit*60:Math.max(0,deadline-(ctx?.currentTime||0))
+ const left=clockLeft()
  $('#remain').textContent=finished?'Сеанс завершён':(playing?stage(left):'Пауза')+' · '+format(Math.ceil(left))
  progress.style.setProperty('--pct',(finished?100:100*(1-left/(limit*60)))+'%')
 }
@@ -1570,14 +1531,26 @@ function clearCue(restore=true){
  if(stopCue){stopCue.onended=null;stopCue.stop();stopCue.disconnect();stopCue=null}
  if(cutoff&&restore)ramp(cutoff.gain,1,.04)
 }
+let clockOffset=0
+const clockLeft=()=>limit?Math.max(0,armed?limit*60-clockOffset:deadline-ctx.currentTime):0
+// Freeze the countdown before the output fade can consume the last fraction of a step.
+function holdClock(){
+ if(!limit||armed)return
+ const left=clockLeft()
+ if(!left)return
+ clockOffset=limit*60-left
+ armed=true
+ clearCue(false)
+}
 function resetClock(min,defer=false,elapsed=0){
+ clockOffset=elapsed
  clearCue();limit=min;armed=!!min&&(defer||!ctx||!playing)
- deadline=(ctx?.currentTime||0)+min*60-elapsed
+ const now=ctx?.currentTime||0
+ deadline=now+min*60-elapsed
  if(min&&!armed){
-  const now=ctx.currentTime
   const fade=mainIndex()===12?Math.min(30,min*30):6
   if(!window.sonaStage?.sequences?.hasNext()){
-   cutoff.gain.setValueAtTime(1,Math.max(now,deadline-fade))
+   cutoff.gain.setValueAtTime(Math.min(1,(deadline-now)/fade),Math.max(now,deadline-fade))
    cutoff.gain.linearRampToValueAtTime(0,deadline)
   }
   const cue=ctx.createConstantSource()
@@ -1599,22 +1572,10 @@ function tick(){
  updateElapsed()
  if(!timed())window.sonaStage?.progress?.()
  if(!limit){timerControl.querySelector('#time').textContent=finished?'Заново':'Таймер';return}
- const left=armed?limit*60:deadline-(ctx?.currentTime||0)
+ const left=clockLeft()
  timerControl.querySelector('#time').textContent=timed()?'Сценарий':format(Math.max(0,Math.ceil(left)))
  if(timed())updateProgress()
- if(left<=0)finishClock()
-}
-function timerPanel(){
- if(timed()){
-  if(finished)return configure(record.i,record.minutes||sessionLength())
-  openPanel('Сценарий')
-  textLine(titles[record.i]+' · '+limit+' мин')
-  button(content,'Изменить длительность',()=>configure(record.i,limit))
-  button(content,'Завершить сеанс',()=>{dlg.close();finishClock()})
-  return
- }
- openPanel('Таймер')
- for(const n of [0,5,15,25,45,60,90,120,180,240])button(content,(n?n+' мин':'Без таймера')+(limit===n?' <span>✓</span>':''),()=>{resetClock(n);dlg.close()},limit===n)
+ if(!armed&&!left)finishClock()
 }
 // One-shot opening and a native loop with its overlap already mixed in.
 // BufferSource looping and gain automation both follow the audio clock in background tabs.
@@ -1885,16 +1846,6 @@ function sessionEnvelope(u,elapsed=record.offset||0,editing=false,switching=fals
  }
 }
 let colorIndex=1
-function noisePanel(){
- const choices=document.createElement('div');choices.className='chips';content.append(choices)
- const colors=['#aba4ce','#fc9fc7','#fff','#a4a9b5','#70a3ff','#c6a0ff','#444456','#7bd5ad','#b57e56']
- record.g.takes.slice(0,9).forEach((t,i)=>{
-  const b=button(choices,'<i style="background:'+colors[i]+'"></i>'+(i===0?'Центр':i===6?'Тёмный':t.label),()=>{
-   colorIndex=i;record={...record,t};auto=false;change();mixer()
-  },t===record.t)
-  b.title=t.label
- })
-}
 
 </script>
 <script>
@@ -3414,7 +3365,7 @@ async function build(session){
   if(sessionMix)sessionEnvelope(u,selection.offset||0,false,switching)
   else if(switching&&!onset)powerFade(u.bus.gain,fadeIn,1,at,blend)
   else ramp(u.bus.gain,1,switching?.26:.055)
-  if(armed&&playing)resetClock(limit,false,selection?.offset||0)
+  if(armed&&playing)resetClock(limit,false,clockOffset)
   queue?.planAhead(u)
   resumeSession=undefined
   loading=0;show()
@@ -3450,9 +3401,10 @@ async function start(session,restart=false){
  if(!limit)clearCue()
  ramp(master.gain,level?1:0,.09)
  if(!unit||restart)await build(restart?session:resumeSession)
- else if(armed)resetClock(limit,false,record?.offset||0)
+ else if(armed)resetClock(limit,false,clockOffset)
 }
 function pause(){
+ holdClock()
  // During a switch, unit still belongs to the outgoing mode. Resuming
  // that graph would play the wrong take and its queue is already obsolete.
  if(loading||!unit){
@@ -3532,8 +3484,7 @@ if($('#library'))$('#library').onclick=()=>catalog(record?.g.scenario)
 const timerControl=$('#timer')||document.createElement('button')
 timerControl.id='timer'
 if(!nav)timerControl.innerHTML='<span id="time">Таймер</span>'+svg('chevron')
-timerControl.onclick=timerPanel
-setInterval(()=>{if(limit||playing&&!window.sonaStage)tick()},250)
+setInterval(()=>{if(limit&&!armed||playing&&!window.sonaStage)tick()},250)
 show()
 
 </script>
@@ -8357,7 +8308,7 @@ const room=(()=>{
  const icon=id=>marks[id]?'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="'+marks[id]+'"/></svg>':svg(id)
  const txt=(el,value)=>{if(el.textContent!==value)el.textContent=value}
  const play=$('#play'),timeline=$('#progress'),remain=$('#remain'),stages=$('.stages')
- const left=()=>!limit?0:armed?limit*60-(record?.offset||0):Math.max(0,deadline-(ctx?.currentTime||0))
+ const left=clockLeft
  // Keep the same position when rebuilding a deadline with a new duration.
  const elapsed=()=>limit?Math.max(0,Math.round((limit*60-left())*1000)/1000):0
  const phasesByType={
@@ -8378,7 +8329,16 @@ const room=(()=>{
   if(sequences.active){sequences.progress(time);return}
   const clock=format(Math.ceil(time-1e-7))
   const timerLeft=$('#timerLeft')
-  if(timerLeft)txt(timerLeft,limit?clock:'Выкл')
+  if(timerLeft){
+   if(limit)txt(timerLeft,clock)
+   else{
+    heading('Время вышло')
+    txt($('#content .primary'),'Установить таймер')
+    const b=timerLeft.closest('button')
+    txt(b,'Закрыть')
+    b.onclick=close
+   }
+  }
   if(timeline.hidden)return
   const label=finished?'Сеанс завершён':active?(playing?'':'Пауза · ')+clock:(playing?'Таймер':'Таймер на паузе')+' · '+clock
   txt(remain,label)

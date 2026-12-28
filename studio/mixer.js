@@ -73,3 +73,72 @@ function mixer(){
  button(content,'Анимация <span>'+(still?'Выкл':'Вкл')+'</span>',()=>{still=!still;mixer()})
 }
 if($('#mixer'))$('#mixer').onclick=mixer
+
+// Studio menus. The main player ships its own drawers and timer.
+function studioBrowse(scenarios){
+ openPanel(scenarios?'Сценарии':'Режимы')
+ dlg.classList.add('wide')
+ const tabs=document.createElement('div');tabs.className='tabs switch';content.append(tabs)
+ button(tabs,'Режимы · 16',()=>browse(false),!scenarios)
+ button(tabs,'Сценарии · 17',()=>browse(true),scenarios)
+ const sections=scenarios?[
+ ['Работа и учёба',[16,17,18,26,28,25]],['Отдых и самочувствие',[19,27,30,20,21,23,24,32]],['Сон и пробуждение',[22,29,31]]
+ ]:[['Работа и учёба',[0,1,2,3]],['Отдых',[6,7,8,9]],['Пространство и природа',[4,5,10,11]],['Сон',[12,13,14,15]]]
+ for(const [label,indices] of sections){
+  const heading=document.createElement('h3');heading.textContent=label
+  const grid=document.createElement('div');grid.className='grid'
+  content.append(heading,grid)
+  for(const i of indices){
+   const g=groups[i]
+   const sub=g.name+(scenarios?' · '+lengths[i-16]+' мин':'')
+   const el=button(grid,emblem(i)+'<span>'+titles[i]+'<small>'+sub+'</small></span>',()=>scenarios?configure(i):selectMode(i),i===mainIndex())
+   el.dataset.index=i;el.style.setProperty('--tint',hues[i])
+  }
+ }
+}
+function studioConfigure(i,minutes=lengths[i-16]){
+ let pendingMinutes
+ const editing=timed()&&record.i===i&&!finished
+ openPanel(titles[i])
+ const info=document.createElement('div')
+ info.className='intro';info.innerHTML=emblem(i)+'<span>'+groups[i].name+'</span>'
+ content.append(info)
+ textLine('Вступление прозвучит один раз, затем основной фрагмент будет плавно повторяться.')
+ const options=document.createElement('div');options.className='durations';content.append(options)
+ const input=document.createElement('input');input.type='range';input.min=1;input.max=120
+ const label=document.createElement('label');label.className='duration'
+ const output=document.createElement('span');label.append(output,input)
+ const select=n=>{
+  pendingMinutes=n;input.value=n;output.textContent=n+' мин'
+  input.style.setProperty('--v',(n-1)*100/119+'%')
+  for(const b of options.children)b.classList.toggle('active',Number(b.value)===n)
+ }
+ for(const n of [5,10,15,20,25,30,45,50,60,90])button(options,n,()=>select(n)).value=n
+ input.oninput=()=>select(+input.value);select(minutes);content.append(label)
+ button(content,svg('play')+(editing?'Начать заново':'Начать')+'<span></span>',()=>begin(i,pendingMinutes)).className='primary'
+ if(editing)button(content,playing?'Вернуться к сеансу':'Продолжить сеанс',()=>{dlg.close();if(!playing)start()})
+ button(content,'← Все сценарии',()=>browse(true))
+}
+function timerPanel(){
+ if(timed()){
+  if(finished)return configure(record.i,record.minutes||sessionLength())
+  openPanel('Сценарий')
+  textLine(titles[record.i]+' · '+limit+' мин')
+  button(content,'Изменить длительность',()=>configure(record.i,limit))
+  button(content,'Завершить сеанс',()=>{dlg.close();finishClock()})
+  return
+ }
+ openPanel('Таймер')
+ for(const n of [0,5,15,25,45,60,90,120,180,240])button(content,(n?n+' мин':'Без таймера')+(limit===n?' <span>✓</span>':''),()=>{resetClock(n);dlg.close()},limit===n)
+}
+function noisePanel(){
+ const choices=document.createElement('div');choices.className='chips';content.append(choices)
+ const colors=['#aba4ce','#fc9fc7','#fff','#a4a9b5','#70a3ff','#c6a0ff','#444456','#7bd5ad','#b57e56']
+ record.g.takes.slice(0,9).forEach((t,i)=>{
+  const b=button(choices,'<i style="background:'+colors[i]+'"></i>'+(i===0?'Центр':i===6?'Тёмный':t.label),()=>{
+   colorIndex=i;record={...record,t};auto=false;change();mixer()
+  },t===record.t)
+  b.title=t.label
+ })
+}
+timerControl.onclick=timerPanel
