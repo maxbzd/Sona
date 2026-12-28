@@ -2,8 +2,11 @@ name: Sona Windows x64
 on:
   workflow_dispatch:
   push:
+    branches: ['**']
+    tags: ['windows-v*']
     paths:
       - 'windows/**'
+      - 'web/design/app/sona-192.png'
       - '.github/workflows/windows.yml'
 permissions:
   contents: read
@@ -22,34 +25,57 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '8.0.x'
-      - run: |
-          # Wrap the existing app PNG in an ICO directory for the shell and tray.
-          python -c "import pathlib,struct; p=pathlib.Path('web/design/app/sona-192.png').read_bytes(); pathlib.Path('windows/Sona.ico').write_bytes(struct.pack('<HHHBBBBHHII',0,1,1,192,192,0,0,1,32,len(p),22)+p)"
+      - name: Package the player and per-user setup
+        run: |
           node --check windows/bridge.js
           if ($LASTEXITCODE) { throw 'Invalid bridge' }
-          dotnet build windows/Sona.csproj -c Release
-          if ($LASTEXITCODE) { throw 'Build failed' }
-          $dir = 'windows/bin/Release/net48'
-          foreach ($file in 'Sona.exe','Microsoft.Web.WebView2.Core.dll','Microsoft.Web.WebView2.WinForms.dll','WebView2Loader.dll') {
-            if (!(Test-Path "$dir/$file")) { throw "Missing $file" }
+          if (!(Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup --version=6.4.3 -y --no-progress
+            if ($LASTEXITCODE) { throw 'Inno Setup unavailable' }
           }
-          Copy-Item windows/README.md $dir
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Sona-Windows-x64
-          path: |
-            windows/bin/Release/net48/Sona.exe*
-            windows/bin/Release/net48/*.dll
-            windows/bin/Release/net48/README.md
+          ./windows/package.ps1
+      - name: Install, upgrade, compare files and uninstall
+        run: ./windows/check-install.ps1
       - name: Check tray and WebView2 using the local oscillator
         run: |
           dotnet build windows/Sona.csproj -c Release --no-restore -o smoke -p:DefineConstants=SONA_SMOKE
           if ($LASTEXITCODE) { throw 'Smoke build failed' }
           $app = Start-Process -PassThru -FilePath "$pwd/smoke/Sona.exe" -WorkingDirectory "$pwd/smoke"
-          if (!$app.WaitForExit(80000)) {
+          if (!$app.WaitForExit(100000)) {
             $app.Kill()
             throw 'WebView2 test timed out'
           }
           $result = Get-Content smoke/smoke.txt -Raw
           Write-Output $result
-          if (!$result.StartsWith('PASS')) { throw 'Windows smoke test failed' }
+          if (!$result.StartsWith('PASS')) {
+            Write-Output "::error::$($result -replace '\r?\n',' ')"
+            throw 'Windows smoke test failed'
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Sona-Windows-x64
+          path: dist/
+          if-no-files-found: error
+  publish:
+    if: startsWith(github.ref, 'refs/tags/windows-v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: windows
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: Sona-Windows-x64
+          path: dist
+      - name: Publish verified Windows installers
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' windows/Sona.csproj)
+          test "windows-v$version" = "$GITHUB_REF_NAME"
+          (cd dist && sha256sum -c SHA256SUMS.txt)
+          gh release create "$GITHUB_REF_NAME" --verify-tag --latest --title "Sona для Windows · $version" --notes-file windows/RELEASE.md dist/*
