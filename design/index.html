@@ -27,6 +27,29 @@ dialog[data-panel=offline]{width:min(406px,92vw)}
 #content .soundPack .primary{width:100%;margin:23px 0 2px;font-size:15px}
 #content .removeSounds{justify-content:center;color:#aaa;width:100%;font-size:13px;margin-top:6px;border-radius:25px}
 @media(max-height:470px){.soundBars{display:none}}
+
+.getWindows{display:flex;align-items:center;gap:14px;padding:14px 12px;margin:14px 0 0;text-align:left;font-size:14px;font-weight:500;color:#eee;text-decoration:none;border-radius:16px}
+.getWindows span{flex:1}
+.getWindows small{display:block;font-size:12px;color:#aaa;margin-top:4px;font-weight:400}
+.getWindows svg{flex:none;width:19px}
+.getWindows svg:last-child{width:21px;color:#bbb}
+.getWindows:is(:hover,:focus-visible){background:#ffffff0c;color:white}
+.getWindows:focus-visible{outline:1px solid #bbb}
+.getWindows:active{background:#ffffff14}
+@media(prefers-reduced-motion:no-preference){
+ .getWindows{transition:background-color .2s}
+ .getWindows svg:last-child{transition:translate .24s,color .24s}
+ .getWindows:hover svg:last-child{translate:0 2px;color:white}
+ .getWindows:active svg:last-child{translate:0 4px}
+}
+@media(max-height:380px){
+ dialog[data-panel=offline]{padding-block:4px}
+ dialog[data-panel=offline] .head{min-height:38px;margin:0 auto 0;padding-block:0}
+ #content .soundPack h3{font-size:16px}
+ #content .soundPack p{font-size:13px;line-height:1.35;margin:4px auto}
+ #content .soundPack .primary{margin:7px 0 0;min-height:42px;padding-block:6px}
+ .getWindows{padding:7px 9px;margin-top:4px;gap:10px}
+}
 </style><title>Sona — звуковые пространства</title>
 <style>
 html,body{background:#000}
@@ -721,7 +744,7 @@ dialog:not(#collection),dialog:not(#collection) .head{background:#0b0b0b}
 #modes{position:relative;display:flex;align-items:center;overflow-x:auto;scrollbar-width:none;height:78px;overscroll-behavior-x:contain;touch-action:pan-x}
 #modes::-webkit-scrollbar{display:none}
 #modes button{flex:0 0 var(--slot);height:60px;position:relative;padding:0;border-radius:12px;color:#ffffffbf;transition:color .28s;outline-offset:-3px}
-#modes .glyph{width:clamp(28px,2.2vw,38px);height:auto;stroke-width:1.95;overflow:visible;transition:transform .46s cubic-bezier(.22,.7,.24,1)}
+#modes .glyph{width:clamp(28px,2.2vw,38px);height:auto;stroke-width:1.95;overflow:visible;transition:transform .46s cubic-bezier(.22,.7,.24,1),scale .24s ease-out}
 #modes [aria-pressed=true]{color:#fff}
 #modes [aria-pressed=true] .glyph{transform:translateY(-3px) scale(1.25);stroke-width:2.1}
 #modes i{position:absolute;left:-8px;bottom:10px;width:16px;height:2px;border-radius:2px;background:white;pointer-events:none;transition:transform .54s cubic-bezier(.21,.77,.2,1)}
@@ -793,8 +816,6 @@ body.reduce #modes :is(.glyph,i){transition:none}
 #modeHint{top:calc(100% - 3px);font-size:13px;color:#ddd}
 #volumePct{display:block;pointer-events:none;opacity:0;position:absolute;bottom:100%;font-size:12px;color:#ddd;translate:30% 0;transition:opacity .22s;font-variant-numeric:tabular-nums}
 #volumePct.changing,.volume:has(#vol:focus-visible) #volumePct{opacity:1}
-#next:before{width:max-content;white-space:nowrap;content:"Новый вариант";position:absolute;bottom:100%;color:#eee;font-size:13px;opacity:0;pointer-events:none;transition:opacity .15s}
-#next:is(:hover,:focus-visible):before{opacity:1;transition-delay:.24s}
 @keyframes waiting{to{transform:rotate(1turn)}}
 #problem,#exitHint,#toast{position:fixed;left:50%;transform:translateX(-50%);z-index:7;background:#131313ef;border:1px solid #ffffff1d;border-radius:24px;display:flex;align-items:center;gap:12px;padding:8px 17px;font-size:14px;color:#ddd;max-width:94vw;width:max-content;filter:none}
 #toast,#problem{top:10%}
@@ -899,7 +920,7 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
  #quickTimer,#progress{top:64%}
  .inSession #progress{width:95vw;top:72%}
  .inSession #progress .stages{font-size:clamp(10px,3.15vw,13px)}
- #volumePct,#next:before{display:none}
+ #volumePct{display:none}
  .inSession #allModes:after{position:absolute;top:6px;right:2px}
  .complete #progress{top:66%}
  #afterSession{top:74%}
@@ -1125,7 +1146,16 @@ body:not(.reduce) .timerMode[open] .scale{animation:tuneIn .48s cubic-bezier(.2,
 #previousMode:hover svg{translate:-2px 0}
 #followingMode:hover svg{translate:2px 0}
 #allModes:hover svg,#quickTimer:hover svg,.tools button:hover svg{scale:1.09}
-:is(.tools,.transport,.volume) button:active svg{scale:.88}
+button,.getWindows{-webkit-tap-highlight-color:transparent}
+:is(.tools,.transport,.volume) button:active svg,#allModes:active svg,#quickTimer:active svg,#modeOptions:active svg{scale:.89;transition-duration:.085s}
+#modes button:active .glyph{scale:.92;transition-duration:.095s,.09s}
+dialog button:enabled:active{transition-duration:.09s}
+dialog button:not(.scale):enabled:active{transform:scale(.985)}
+@media(hover:none){
+ :is(.tools,.transport,.volume) button:not(#play):not(:active):hover{background:none}
+ .tools button:not(:active):hover svg{scale:1}
+ :is(#previousMode,#followingMode):hover svg{translate:none}
+}
 /* Keep the glow on one small layer. The hit target stays the same size. */
 #play{position:relative;will-change:opacity;box-shadow:0 0 0 0 white,0 0 16px transparent;transition:box-shadow .24s,background-color .24s}
 #play:active,.lake #play:active{transform:none;box-shadow:none;background:#d8d8d8;transition-duration:.09s}
@@ -1225,7 +1255,6 @@ dialog:not(#collection)[data-panel=nature]{scroll-padding-bottom:84px}
 #toast[data-place=session]{left:var(--edgeX);transform:none}
 #toast[data-place=finish]{bottom:auto;top:calc(var(--top) / 2);transform:translate(-50%,-50%)}
 #toast[data-place] button:hover,#problem button:hover{text-decoration:underline;text-underline-offset:4px}
-body:has(#toast[data-place=mix]:not([hidden])) #next:before{opacity:0}
 #problem{bottom:auto;top:calc(var(--top) / 2);transform:translate(-50%,-50%)}
 @media(max-width:900px),(max-height:820px){
  #toast[data-place]:not([data-place=finish]),#problem{top:calc(var(--top) + 4px);left:50%;right:auto;bottom:auto;transform:translateX(-50%)}
@@ -3616,7 +3645,7 @@ window.moonLake=(()=>{
  // Connect up to seven taps. A swipe still belongs to the transport.
  const trail=[]
  const waterline=()=>{
-  const rest=height<=560?.338:width<=560?.365:.395
+  const rest=document.documentElement.hasAttribute('data-mini')?.52:height<=560?.338:width<=560?.365:.395
   return rest+(.545-rest)*ease(immersion)
  }
  let down
@@ -4544,8 +4573,7 @@ function size(){
  dpr=Math.min(devicePixelRatio,2)
  if(document.hidden&&r)dpr=Math.min(dpr,window.sonaStage?.mini.density(r)??dpr)
  else if(covered)dpr=Math.min(dpr,1024/Math.max(width,height))
- // Switch visibility together with the backing store. A hidden tab without
- // a miniature keeps its last full-size image until it wakes up.
+ // A background mirror may still need the main surface at reduced resolution.
  canvas.style.visibility=document.hidden?'hidden':''
  const w=Math.round(width*dpr),h=Math.round(height*dpr)
  if(canvas.width!==w)canvas.width=w
@@ -6705,8 +6733,9 @@ const pictures=(()=>{
   const time=t+12
   const index=Math.floor(time/period)
   const hidden=smooth(immersion)
-  const center=Math.min(cy,frostLimit*.5)
-  const radius=Math.min(1.35*r,(center-12)/1.1)
+  const fit=Math.min(cy,frostLimit*.5)
+  const center=document.documentElement.hasAttribute("data-mini")?cy:fit
+  const radius=Math.min(1.35*r,(fit-12)/1.1)
   const scale=Math.min((radius*(1-hidden)+height*.376*hidden)/r,width*.415/r)
   const pixel=Math.max(1,r/220)/r
   const reveal=rise(0,1.95)
@@ -7616,7 +7645,18 @@ const overlayObserver=new MutationObserver(()=>{
  if(covered!==open){covered=open;invalidateSize()}
 })
 for(const panel of document.querySelectorAll('dialog'))overlayObserver.observe(panel,{attributes:true,attributeFilter:['open']})
+let releaseSurface
+function trimSurface(){
+ clearTimeout(releaseSurface)
+ if(document.hidden)releaseSurface=setTimeout(()=>{
+  if(document.hidden&&!window.sonaStage?.mini.opened){
+   canvas.width=canvas.height=0
+   resizePending=true
+  }
+ },2400)
+}
 document.addEventListener('visibilitychange',()=>{
+ trimSurface()
  cancelAnimationFrame(scheduledFrame)
  scheduledFrame=null
  invalidateSize()
@@ -9192,12 +9232,12 @@ const miniPlayer=(()=>{
   win.addEventListener('pagehide',()=>{
    observer.disconnect()
    current.removeEventListener('resize',fit)
-   if(win===current){refs=null;draw=null;win=null}
+   if(win===current){refs=null;draw=null;win=null;trimSurface()}
   },{once:true})
   update();fit()
  }
  window.addEventListener('pagehide',()=>win?.close())
- return {open,update,wake,density,attach}
+ return {open,update,wake,density,attach,get opened(){return !!refs}}
 })()
 
 </script>
@@ -9742,9 +9782,10 @@ if ('serviceWorker' in navigator && isSecureContext && !window.bootFailed) {
  if(!window.caches||!crypto.subtle)return
  const base=new URL('./',document.querySelector('link[rel=manifest]').href).href
  const name='sona-media:'+base
+ const desktop=!window.chrome?.webview&&/^Win/i.test(navigator.userAgentData?.platform||navigator.platform)
  const toggle=document.createElement('button')
  toggle.id='saveSounds'
- toggle.setAttribute('aria-label','Звуки без интернета')
+ toggle.setAttribute('aria-label',desktop?'Скачать Sona и звуки для офлайн-прослушивания':'Звуки без интернета')
  toggle.setAttribute('aria-haspopup','dialog')
  toggle.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M3 15v2.5A2.5 2.5 0 0 0 5.5 20h13a2.5 2.5 0 0 0 2.5-2.5V15"/><path class="arrow" d="M12 3v12m-5-5 5 5 5-5"/><path class="check" d="m6 10 4 4 8-9"/></svg>'
  $('.tools').prepend(toggle)
@@ -9758,6 +9799,8 @@ if ('serviceWorker' in navigator && isSecureContext && !window.bootFailed) {
   if(window.sonaSaved!==full){window.sonaSaved=full;room.connection()}
   toggle.dataset.state=full?'saved':running?'busy':done?'partial':''
   if(!panel?.isConnected)return
+  const link=panel.querySelector('.getWindows')
+  if(link)link.hidden=confirm||!navigator.onLine
   const ratio=total?done/total:0
   const find=s=>panel.querySelector(s)
   const primary=find('.primary'),secondary=find('.removeSounds')
@@ -9766,6 +9809,7 @@ if ('serviceWorker' in navigator && isSecureContext && !window.bootFailed) {
    message||(full?'Теперь можно слушать без сети на этом устройстве.':
    running?'Можно закрыть это окно. Оставьте Sona открытой до конца загрузки.':
    done?'Уже сохранённые файлы не придётся загружать заново.':
+   desktop?'Сохраните звуки в этом браузере, чтобы слушать Sona без интернета.':
    'Сохраните звуки на этом устройстве, чтобы слушать Sona без подключения к сети.')
   const label=(node,text)=>{if(node.textContent!==text)node.textContent=text}
   label(find('h3'),title)
@@ -9780,7 +9824,7 @@ if ('serviceWorker' in navigator && isSecureContext && !window.bootFailed) {
  }
  function render(){
   dlg.dataset.panel='offline'
-  $('#panel').textContent='Без интернета'
+  $('#panel').textContent=desktop?'Загрузки':'Без интернета'
   panel=document.createElement('div')
   panel.className='soundPack'
   let bars=''
@@ -9789,6 +9833,15 @@ if ('serviceWorker' in navigator && isSecureContext && !window.bootFailed) {
    bars+='<rect x="'+(i*6+144)+'" y="'+(40-height/2)+'" width="2.2" height="'+height+'" rx="1.1"/>'
   }
   panel.innerHTML='<div class="soundBars" role="progressbar" aria-label="Звуки на устройстве"><svg viewBox="0 0 291 80"><defs><g id="fileWave">'+bars+'</g><clipPath id="fileReveal"><rect width="291" height="80"/></clipPath></defs><use href="#fileWave" fill="#626262"/><use href="#fileWave" fill="white" clip-path="url(#fileReveal)"/></svg></div><h3 role="status"></h3><p></p><div class="soundBytes"></div><button class="primary"></button><button class="removeSounds" hidden></button>'
+  if(desktop){
+   const link=document.createElement('a')
+   link.className='getWindows'
+   link.href='https://github.com/maxbzd/Sona/releases/latest/download/SonaSetup.exe'
+   link.target='_blank'
+   link.rel='noopener noreferrer'
+   link.innerHTML='<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M2 2h9v9H2zm11 0h9v9h-9zM2 13h9v9H2zm11 0h9v9h-9z"/></svg><span>Скачать Sona для Windows<small>Windows 10 / 11 · x64 · EXE · ≈ 2,3 МБ</small></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19h14M12 3v11m-5-5 5 5 5-5"/></svg>'
+   panel.append(link)
+  }
   content.append(panel)
   panel.querySelector('.primary').onclick=()=>{
    if(active)controller?.abort()
@@ -9948,7 +10001,8 @@ if ('serviceWorker' in navigator && isSecureContext && !window.bootFailed) {
  navigator.serviceWorker.addEventListener('controllerchange',()=>{
   if(!busy()&&panel?.isConnected)refresh()
  })
- addEventListener('offline',()=>controller?.abort())
+ addEventListener('offline',()=>{controller?.abort();update()})
+ addEventListener('online',update)
  addEventListener('pageshow',()=>{if(!busy()&&files)refresh()})
  navigator.serviceWorker.ready.then(async()=>{
   if(await caches.has(name))await refresh()
