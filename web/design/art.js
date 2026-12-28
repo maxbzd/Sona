@@ -1,5 +1,55 @@
+// The player advances the scene only once. Send the same paths, gradients and
+// clipping operations to a second surface without reading back the 4K bitmap.
+// Hit testing and contour matching always use the main coordinate system.
+function stagePen(main){
+ let small,ratio,x,y,weight
+ const pen={canvas:main.canvas}
+ for(const op of ['getTransform','getImageData','createLinearGradient','createRadialGradient','resetTransform','drawImage']){
+  pen[op]=main[op].bind(main)
+ }
+ for(const prop of ['strokeStyle','fillStyle','globalAlpha','lineCap','lineWidth','globalCompositeOperation','filter']){
+  if(prop in main)Object.defineProperty(pen,prop,{
+   get:()=>main[prop],
+   set(value){main[prop]=value;if(small)small[prop]=prop==='lineWidth'?value*weight:value}
+  })
+ }
+ for(const op of ['beginPath','closePath','moveTo','lineTo','quadraticCurveTo','bezierCurveTo',
+  'ellipse','arc','rect','clearRect','fillRect','fill','stroke','clip','setLineDash','save','restore','translate',
+  'rotate','scale','transform']){
+  pen[op]=(...args)=>{
+   main[op](...args)
+   if(small)small[op](...args)
+  }
+ }
+ // Moon and focus place details in screen space. Preserve the crop even
+ // across absolute transforms (including the DOMMatrix form).
+ function project(){
+  const m=main.getTransform()
+  small.setTransform(m.a*ratio,m.b*ratio,m.c*ratio,m.d*ratio,m.e*ratio+x,m.f*ratio+y)
+ }
+ pen.setTransform=(...args)=>{
+  main.setTransform(...args)
+  if(small)project()
+ }
+ pen.attach=(target,k,left,top,density)=>{
+  small=target;ratio=k;x=left;y=top
+  // A hairline in a 4K view can shrink below a fifth of a pixel.
+  weight=Math.min(2.2,Math.max(1,.72*density/(k*dpr*Math.max(1,r/220))))
+  small.save()
+  small.beginPath()
+  small.rect(x,y,main.canvas.width*k,main.canvas.height*k)
+  small.clip()
+  project()
+ }
+ pen.detach=()=>{
+  small.restore()
+  small=null
+ }
+ return pen
+}
+
 // Monochrome scores in normalized space. Each scene has its own clock.
-const canvas=$('canvas'),pen=canvas.getContext('2d',{alpha:false}),space=$('#space')
+const canvas=$('canvas'),pen=stagePen(canvas.getContext('2d',{alpha:false})),space=$('#space')
 const {sin,cos,PI,exp}=Math,tau=PI*2
 let width,height,cx,cy,r,dpr,px=0,py=0,tx=0,ty=0,last=0,frame=-1,f0=0,f1=0,f2=0
 const freq=new Uint8Array(1024)
@@ -33,6 +83,9 @@ function size(){
  dpr=Math.min(devicePixelRatio,2)
  if(document.hidden&&r)dpr=Math.min(dpr,window.sonaStage?.mini.density(r)??dpr)
  else if(covered)dpr=Math.min(dpr,1024/Math.max(width,height))
+ // Switch visibility together with the backing store. A hidden tab without
+ // a miniature keeps its last full-size image until it wakes up.
+ canvas.style.visibility=document.hidden?'hidden':''
  const w=Math.round(width*dpr),h=Math.round(height*dpr)
  if(canvas.width!==w)canvas.width=w
  if(canvas.height!==h)canvas.height=h
@@ -168,7 +221,7 @@ function render(now,mirror=false){
  if(id!==identity){
   handoff=0
   weave.begin(identity,id)
-  if(id===12&&window.moonLake&&weights[id]<.001)clocks[id]=0
+  if(id===12&&weights[id]<.001)clocks[id]=0
   if(identity===-1){weights.fill(0);weights[id]=1}
   entrance=identity===-1?2:weights[id]>.12?phases[id]:0
   if(identity===-1&&(id===10||id===11||id===13||id===14||id===15))entrance=0
@@ -209,6 +262,23 @@ function render(now,mirror=false){
  bandSize=narrow?2*(r*span*sceneScale(id)+24):0
  bandTop=mid+py*r*.08-bandSize/2
  if(r<=0)return
+ const paired=window.sonaStage?.mini.attach(mid)
+ try{
+  paintScene(id,mid,dt,active)
+ }finally{
+  if(paired)pen.detach()
+ }
+ if(covered&&width>=1800&&!document.hidden&&'filter' in pen){
+  pen.save()
+  pen.resetTransform()
+  pen.globalCompositeOperation='copy'
+  pen.filter='blur('+7*dpr+'px)'
+  pen.drawImage(canvas,0,0)
+  pen.restore()
+ }
+ window.sonaStage?.draw(now)
+}
+function paintScene(id,mid,dt,active){
  pen.save()
  pen.translate(0,mid)
  // The visual outro follows the six-second audio fade, including after a resize.
@@ -256,7 +326,7 @@ function render(now,mirror=false){
   }
   else if(step&&i===9&&active)clocks[i]=courseClock(clocks[i],step)
   else if(step&&i===8)clocks[i]+=step*(1+.045*f1)
-  else if(step)clocks[i]+=step*(locked||(i===12&&window.moonLake)?1:1+.09*f1+.16*accent)
+  else if(step)clocks[i]+=step*(locked||i===12?1:1+.09*f1+.16*accent)
   if(i===id&&dt)velocity[i]=Math.min(1.4,Math.max(0,(clocks[i]-previous)/dt))
   if(i===0&&i===id&&!active)focusTime+=step
   if(locked)draw(clocks[i]+drift[i],step)
@@ -265,16 +335,6 @@ function render(now,mirror=false){
  })
  weave.draw()
  pen.restore()
- window.sonaStage?.mini.mirror()
- if(covered&&width>=1800&&!document.hidden&&'filter' in pen){
-  pen.save()
-  pen.resetTransform()
-  pen.globalCompositeOperation='copy'
-  pen.filter='blur('+7*dpr+'px)'
-  pen.drawImage(canvas,0,0)
-  pen.restore()
- }
- window.sonaStage?.draw(now)
 }
 let opacity=1
 // The duration picker and the player can draw simultaneously. Keep each
@@ -1573,12 +1633,6 @@ const pictures=(()=>{
   path(u=>fn(from+(to-from)*u),a,w,64)
   nib(...fn(to),.023,a)
  }
- function stars(t,count=11){
-  for(let i=1;i<=count;i++){
-   const x=1.17*sin(23*i),y=.91*cos(47*i)
-   if(x*x+y*y>.5)point(x,y,.005+.005*sin(i)**2,(.5+.38*cos(i+t))*rise(i*.04))
-  }
- }
  // Two travelling waves meet on a moving node. A pair of light pulses
  // crosses the node twice per musical phrase, independent of frame rate.
  const phrase=2.652
@@ -2709,24 +2763,6 @@ const pictures=(()=>{
    }
   }
  }
- function night(t){
-  if(window.moonLake)return window.moonLake(t)
-  stars(t*.42)
-  const h=rise(0,1.16),angle=-PI/4,shift=.3+.06*cos(t*.36),cut=Math.acos(shift/1.06)
-  const x=-.25,y=.04+.04*sin(t*.51)
-  ring(x,y,.53,.96*h,1.5,angle+cut,angle+cut+h*(tau-2*cut))
-  ring(x+shift*cos(angle),y+shift*sin(angle),.53,.88*h,1.2,angle+PI-cut,angle+PI-cut+h*2*cut)
-  const nodes=[[.14,-.48],[.42,-.76],[.77,-.61],[.62,-.24],[.93,.06],[.71,.44]]
-  const walk=loop(t*.096+.62)*9
-  nodes.forEach(([X,Y],i)=>{
-   const v=rise(.32+.19*i,.55),a=.54+.44*cos(t*.91-i)
-   nib(X+(1-v)*.84,Y-(1-v)*.55,.013+.012*a,v)
-   if(!i)return
-   const [A,B]=nodes[i-1],k=smooth(walk-i+1),fade=smooth((9-walk)/2)
-   line(A,B,A+(X-A)*v,B+(Y-B)*v,v*(.16+.59*k*fade))
-   if(k>0&&k<1)nib(A+(X-A)*k,B+(Y-B)*k,.021,v)
-  })
- }
  const wake=[]
  let lastBrush=null
  function rain(t,dt=0){
@@ -3108,7 +3144,7 @@ const pictures=(()=>{
   }
   pen.restore()
  }
- return [instrument,flow,tunnel,study,odyssey,orbit,calm,recovery,hibernate,shapes,nature,noise,night,rain,horizon,lullaby,
+ return [instrument,flow,tunnel,study,odyssey,orbit,calm,recovery,hibernate,shapes,nature,noise,window.moonLake,rain,horizon,lullaby,
   ...lengths.map((_,i)=>sessionArt[i+16]),resonance]
 })()
 // No idle animation loop. Only UI state, media and layout changes wake it.

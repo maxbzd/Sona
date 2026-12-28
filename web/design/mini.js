@@ -1,16 +1,30 @@
 'use strict'
 // Mirror the current drawing and the original controls. No second audio graph.
 const miniPlayer=(()=>{
- let win,draw,refs
+ let win,draw,refs,opening=false
  function update(){
   if(!win||win.closed||!refs)return
   const {name,time,button}=refs
   const full=$('#modeTitle').textContent
-  const title=win.innerWidth<330&&mainIndex()===solfeggio.id?'Тоны · '+record.t.label:full
-  if(name.textContent!==title)name.textContent=title
-  const phase=sequences.focus&&playing?sequences.cycleLabel()+' · ':playing?'':'Пауза · '
+  const w=win.innerWidth,compact=w<290
+  const running=sequences.active&&!sequences.done
+  const step=running?sequences.stepLabel(compact):''
+  const tone=mainIndex()===solfeggio.id&&w<330
+  const title=tone?(w<205?'':'Тоны · ')+record.t.label:full
+  const caption=compact&&running&&sequences.focus?title+' · '+step:title
+  if(name.textContent!==caption)name.textContent=caption
   const pending=$('#play').classList.contains('pending')
-  const status=pending?'Подготовка звука…':sequences.done?(sequences.focus?'Все циклы завершены':'Последовательность завершена'):finished?'Сеанс завершён':limit?phase+format(Math.ceil(room.left()-1e-7)):playing?'Играет':'На паузе'
+  const clock=limit?format(Math.ceil(room.left()-1e-7)):''
+  let status
+  if(pending)status=w<225?'Загрузка…':'Подготовка звука…'
+  else if(sequences.done)status=compact?'Завершено':sequences.focus?'Все циклы завершены':'Последовательность завершена'
+  else if(finished)status='Сеанс завершён'
+  else if(!limit)status=playing?'Играет':'На паузе'
+  else{
+   const showStep=running&&(!compact||!sequences.focus)
+   const pause=!playing&&(!showStep||w>=237)
+   status=[pause&&'Пауза',showStep&&step,clock].filter(Boolean).join(' · ')
+  }
   if(time.textContent!==status)time.textContent=status
   const label=$('#play').getAttribute('aria-label')
   if(button.getAttribute('aria-label')!==label)button.setAttribute('aria-label',label)
@@ -32,22 +46,50 @@ const miniPlayer=(()=>{
   })
  }
  function density(radius){
-  if(refs)return Math.max(.1,1.5*Math.min(refs.c.width/3.7,refs.c.height/2.5)/radius)
+  if(refs)return Math.max(.1,Math.min(refs.w/3.7,refs.h/2.5)/radius)
  }
- function mirror(){
-  if(!refs||win.closed||!r)return
-  const {width:w,height:h}=refs.c
-  if(!w||!h)return
-  const mid=cy+(height*.5-cy)*immersion*immersion*(3-2*immersion)
-  const k=Math.min(w/(r*3.7),h/(r*2.5))
+ // Fit the whole moving track in the window. The main view's idle zoom
+ // and vertical shift should not push the ends of a path out of the crop.
+ function extent(id){
+  const span=width/r
+  switch(id){
+   case 3:return [4.3,2.97+.32*immersion]
+   case 7:return [Math.min(2.52,.36*span)*2.4*(1+.085*immersion),3]
+   case 8:return [3.5,3.25+(height*.84/r-3.25)*immersion]
+   case 9:return [6.3*Math.min(span*.45/2.89,1+.18*immersion),2.9]
+   case 12:return [4.6,height*(.65+.06*immersion)/r]
+   case 28:return [3.7,2.98]
+   case 33:return [2*(Math.min(2.4,.424*span)+.44),2.55]
+   default:return [3.7,2.5]
+  }
+ }
+ function attach(mid){
+  if(!refs||win.closed)return false
+  const {c,w,h}=refs
+  if(!w||!h)return false
+  // A resize clears the canvas. Commit its new size in the paint itself.
+  if(c.width!==w)c.width=w
+  if(c.height!==h)c.height=h
+  const [span,rise]=extent(identity),z=sceneScale(identity)
+  const scale=Math.min(w/h/span,1/rise)/z
+  if(refs.mode!==identity){
+   refs.mode=identity
+   refs.start=refs.scale??scale
+  }
+  const u=still?1:Math.min(1,handoff/.88)
+  refs.scale=refs.start+(scale-refs.start)*u*u*(3-2*u)
+  const k=refs.scale*h/r
   draw.fillStyle='#000'
   draw.fillRect(0,0,w,h)
-  draw.drawImage(canvas,w/2-cx*k,h/2-mid*k,width*k,height*k)
+  pen.attach(draw,k/dpr,w/2-cx*k,h/2-(cy+mid)*k,refs.ratio)
+  return true
  }
  async function open(){
   if(win&&!win.closed){win.focus();return}
+  if(opening)return
   if('documentPictureInPicture' in window){
-   try{win=await window.documentPictureInPicture.requestWindow({width:344,height:274})}catch{}
+   opening=true
+   try{win=await window.documentPictureInPicture.requestWindow({width:344,height:274})}catch{}finally{opening=false}
   }
   if(!win||win.closed){
    win=window.open('','sonaMini','popup,width=344,height=274')
@@ -65,17 +107,17 @@ const miniPlayer=(()=>{
   get('button').onclick=()=>{window.focus();win.close()}
   refs.button.onclick=()=>$('#play').click()
   doc.onkeydown=e=>{if(e.code==='Space'&&e.target.tagName!=='BUTTON'){e.preventDefault();if(!e.repeat)refs.button.click()}}
-  draw=refs.c.getContext('2d')
+  draw=refs.c.getContext('2d',{alpha:false})
   const current=win
   const fit=()=>{
    if(current!==win)return
    update()
    const c=refs.c,d=win.devicePixelRatio
    const w=Math.round(c.clientWidth*d),h=Math.round(c.clientHeight*d)
-   if(c.width===w&&c.height===h)return
-   c.width=w;c.height=h
-   mirror()
+   if(refs.w===w&&refs.h===h)return
+   refs.w=w;refs.h=h;refs.ratio=d
    if(document.hidden)invalidateSize()
+   else{frame=-1;requestPaint()}
   }
   const observer=new win.ResizeObserver(fit)
   observer.observe(refs.c)
@@ -88,5 +130,5 @@ const miniPlayer=(()=>{
   update();fit()
  }
  window.addEventListener('pagehide',()=>win?.close())
- return {open,update,mirror,wake,density}
+ return {open,update,wake,density,attach}
 })()

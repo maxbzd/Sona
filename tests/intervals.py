@@ -78,9 +78,25 @@ with sync_playwright() as pw:
     p.wait_for_selector('#launch',state='detached')
     assert p.evaluate('!playing && armed && sequences.snapshot().index===1')
     assert abs(p.evaluate('room.left()')-left)<1.1
+    # Keep the paused break, cycle number and remaining time through a resize.
+    p.set_viewport_size(dict(width=1440,height=900))
+    with p.context.expect_page() as opened:
+        p.click('#miniWindow')
+    mini=opened.value
+    mini.set_viewport_size(dict(width=344,height=274))
+    mini.wait_for_function("document.querySelector('small')?.textContent.includes('Пауза · Цикл 1 из 2')")
+    clock=p.evaluate('format(Math.ceil(room.left()-1e-7))')
+    for width in [220,190]:
+        mini.set_viewport_size(dict(width=width,height=154))
+        mini.wait_for_function("document.querySelector('strong').textContent==='Перерыв · 1/2'")
+        assert mini.inner_text('small')=='Пауза · '+clock
+        assert mini.evaluate("['strong','small'].every(s=>document.querySelector(s).scrollWidth<=document.querySelector(s).clientWidth)")
     p.click('#progress')
     p.get_by_role('button',name='К работе',exact=True).click()
     assert p.evaluate('!playing && armed && mainIndex()===18')
+    mini.wait_for_function("document.querySelector('strong').textContent==='Фокус · 2/2'")
+    mini.close()
+    p.set_viewport_size(dict(width=390,height=844))
     p.click('#play')
     phase(2,18)
     p.evaluate('deadline=ctx.currentTime+.25')

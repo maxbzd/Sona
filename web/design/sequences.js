@@ -30,7 +30,9 @@ const sequences=(()=>{
  const cycle=()=>Math.floor(index/2)+1
  const cycleCount=()=>Math.ceil(run.steps.length/2)
  const phaseName=()=>index%2?'Перерыв':'Фокус'
- const cycleLabel=()=>'Цикл '+cycle()+' из '+cycleCount()
+ const cycleLabel=(compact=false)=>compact?cycle()+'/'+cycleCount():'Цикл '+cycle()+' из '+cycleCount()
+ const stepLabel=(compact=false)=>run.focus?cycleLabel(compact):
+  compact?(index+1)+'/'+run.steps.length:'Этап '+(index+1)+' из '+run.steps.length
  const hasNext=()=>!!run&&!done&&index+1<run.steps.length
  // One stage ahead, on the audio clock. A paused tab cannot use up the
  // preparation window. The active graph owns both cue and pending request.
@@ -147,7 +149,7 @@ const sequences=(()=>{
   const next=hasNext()?titles[run.steps[index+1][0]]:''
   const phase=run.focus
    ? cycleLabel()+(hasNext()?' · Далее — '+(index%2?'фокус':'перерыв'):' · Последний интервал')
-   : 'Этап '+(index+1)+' из '+run.steps.length+(next?' · Далее — '+next:'')
+   : stepLabel()+(next?' · Далее — '+next:'')
   const remaining=left+run.steps.slice(index+1).reduce((s,step)=>s+60*step[1],0)
   const clock=done?(run.focus?'Все циклы завершены':'Последовательность завершена'):(playing?'':'Пауза · ')+time
   const bar=$('#progress')
@@ -413,6 +415,6 @@ const sequences=(()=>{
   root.querySelector('.now')?.scrollIntoView({block:'nearest'})
  }
  link.onclick=list
- return {planAhead,takePrepared,focusPlan,focusSummary,get focus(){return !!run?.focus},phaseName,cycleLabel,get active(){return !!run},get done(){return done},hasNext,advance,progress,status,leave,repeat,snapshot,restore,
+ return {planAhead,takePrepared,focusPlan,focusSummary,get focus(){return !!run?.focus},phaseName,cycleLabel,stepLabel,get active(){return !!run},get done(){return done},hasNext,advance,progress,status,leave,repeat,snapshot,restore,
   init(fn){home=fn}}
 })()
