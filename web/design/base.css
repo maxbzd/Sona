@@ -12,7 +12,6 @@ svg{width:21px;height:21px;flex:none;display:block}
 .logo{text-transform:uppercase}
 #space{touch-action:none}
 canvas{position:fixed;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none}
-#subtitle{display:none}
 .transport svg{width:25px;height:25px}
 #play{border-radius:50%}
 #volumePct{min-width:39px;text-align:right;color:var(--soft)}

@@ -76,36 +76,48 @@ function updateIcon(el,id){
  el.innerHTML=svg(id)
 }
 function show(){
+ syncTicker()
  window.sonaStage?.continuity?.sync()
  shape=families[mainIndex()]
  document.documentElement.style.setProperty('--accent',hues[mainIndex()])
  if(!window.sonaStage)($('#modeTitle')||$('h1')).textContent=record&&!record.direct&&!timed()?record.g.name:titles[mainIndex()]
 
  if(!playing||!document.body.classList.contains('listening'))resetIdle()
- const caption=record?.g.sound?record.g.name+' · '+record.t.label:timed()?'Endel · '+record.g.name+' · '+record.minutes+' мин':record?.direct?(record.i===11?'Endel · Colored Noises · '+record.t.label:'Записи Endel · '+record.g.name):record?'Endel · Запись '+pad(record.t.n)+' · '+format(record.t.seconds)
-  :mode===0?'Endel Focus · '+(focusProfile==='recording'?'Исходная запись':unit?.deep?unit.part:'Длинный сеанс')
-  :'Записи Endel · '+profiles[mode]
- $('#subtitle').innerHTML=svg('signal')+(playing&&loading===revision&&loading?'Подготовка звука…':caption)
- if((unit?.deep||unit?.original)&&!record&&mode===0&&!loading){
-  const elapsed=document.createElement('span');elapsed.id='elapsed'
-  $('#subtitle').append(elapsed);updateElapsed()
+ if($('#subtitle')){
+  const caption=record?.g.sound?record.g.name+' · '+record.t.label:timed()?'Endel · '+record.g.name+' · '+record.minutes+' мин':record?.direct?(record.i===11?'Endel · Colored Noises · '+record.t.label:'Записи Endel · '+record.g.name):record?'Endel · Запись '+pad(record.t.n)+' · '+format(record.t.seconds)
+   :mode===0?'Endel Focus · '+(focusProfile==='recording'?'Исходная запись':unit?.deep?unit.part:'Длинный сеанс')
+   :'Записи Endel · '+profiles[mode]
+  $('#subtitle').innerHTML=svg('signal')+(playing&&loading===revision&&loading?'Подготовка звука…':caption)
+  if((unit?.deep||unit?.original)&&!record&&mode===0&&!loading){
+   const elapsed=document.createElement('span');elapsed.id='elapsed'
+   $('#subtitle').append(elapsed);updateElapsed()
+  }
  }
  $$('#quick button').forEach((b,i)=>b.setAttribute('aria-pressed',!record&&i===mode))
  $('#library')?.classList.toggle('active',!!record&&!record.direct&&!timed())
  if($('#scenarios'))$('#allModes').setAttribute('aria-pressed',!timed()&&(!record||!!record.direct))
  $('#scenarios')?.setAttribute('aria-pressed',timed())
- updateProgress()
+ if(!window.sonaStage)updateProgress()
  $('#play').setAttribute('aria-busy',String(!!(playing&&loading===revision&&loading)))
  updateIcon($('#play'),playing?'pause':'play')
  if(!window.sonaStage)labelAction($('#play'),playing?'Пауза':'Играть')
  updateIcon($('#next'),timed()?'library':'mix')
  if($('#next').closest('.volume'))$('#next').hidden=timed()
  else $('#next').title=!record&&mode===0&&focusProfile==='recording'?'Перейти к длинному сеансу Endel':timed()?'Выбрать сценарий':record?'Следующая запись':'Новый вариант'
- updateIcon($('#mute'),level?'volume':'muted')
- labelAction($('#mute'),level?'Выключить звук':'Включить звук')
- $('#volumePct').textContent=Math.round(level*100)+'%'
- $('#vol').value=Math.round(level*100);$('#vol').style.setProperty('--v',$('#vol').value+'%')
+ syncVolume()
  window.sonaStage?.sync?.()
+}
+function syncVolume(){
+ const mute=$('#mute'),icon=level?'volume':'muted'
+ if(mute.dataset.icon!==icon){
+  updateIcon(mute,icon)
+  labelAction(mute,level?'Выключить звук':'Включить звук')
+ }
+ const value=Math.round(level*100),pct=$('#volumePct'),slider=$('#vol')
+ if(pct.textContent!==value+'%')pct.textContent=value+'%'
+ if(+slider.value!==value)slider.value=value
+ slider.style.setProperty('--v',value+'%')
+ window.sonaStage?.mini?.volume?.()
 }
 $('#allModes').onclick=()=>browse(false)
 if($('#scenarios'))$('#scenarios').onclick=()=>browse(true)
@@ -127,7 +139,7 @@ function setVolume(v){
   for(const old of tails)if(old.volume.gain.value>v)adjust(old.volume.gain,v)
  }
  if(master&&playing)ramp(master.gain,v?1:0,.045)
- show()
+ syncVolume()
 }
 $('#mute').onclick=()=>setVolume(level?0:previous)
 $('#vol').oninput=e=>setVolume(+e.target.value/100)
@@ -575,26 +587,31 @@ function change(session){
  }
  unit=null
 }
-let pauseTimer
+let pauseTimer,playAttempt=0
 async function start(session,restart=false){
+ const attempt=++playAttempt,before=revision
  clearTimeout(pauseTimer)
  const controls=window.sonaStage?.continuity
  init();controls?.claim();playing=true;show()
  if(controls){
   const ready=await controls.resume()
-  if(!ready&&playing){
+  if(attempt!==playAttempt||!playing)return
+  if(!ready){
    pause()
    window.sonaStage.failed()
    return
   }
  }else await ctx.resume()
- if(!playing)return
+ if(attempt!==playAttempt||!playing)return
  if(!limit)clearCue()
  ramp(master.gain,level?1:0,.09)
+ // A mode change during resume already started its own build.
+ if(before!==revision)return
  if(!unit||restart)await build(restart?session:resumeSession)
  else if(armed)resetClock(limit,false,clockOffset)
 }
 function pause(){
+ playAttempt++
  holdClock()
  // During a switch, unit still belongs to the outgoing mode. Resuming
  // that graph would play the wrong take and its queue is already obsolete.
@@ -609,7 +626,7 @@ function pause(){
  pauseTimer=setTimeout(()=>{if(!playing)ctx.suspend()},180)
 }
 $('#play').onclick=()=>finished?begin(record.i,record.minutes):playing?pause():start()
-document.onkeydown=e=>{if(e.code==='Space'&&!dlg.open&&!e.repeat&&e.target.tagName!=='INPUT'&&!(e.target.tagName==='BUTTON'&&e.target.matches(':focus-visible'))){e.preventDefault();$('#play').click()}}
+document.onkeydown=e=>{if(e.code==='Space'&&!e.defaultPrevented&&!dlg.open&&!e.repeat&&!e.isComposing&&!e.target.isContentEditable&&!e.target.matches('input,textarea,select')&&!(e.target.tagName==='BUTTON'&&e.target.matches(':focus-visible'))){e.preventDefault();$('#play').click()}}
 $('#next').onclick=()=>{
  if(timed())return browse(true)
  if(playing&&!loading&&unit?.guide&&!unit.replay&&ctx.currentTime-unit.sectionStart>=10)
@@ -675,5 +692,16 @@ if($('#library'))$('#library').onclick=()=>catalog(record?.g.scenario)
 const timerControl=$('#timer')||document.createElement('button')
 timerControl.id='timer'
 if(!nav)timerControl.innerHTML='<span id="time">Таймер</span>'+svg('chevron')
-setInterval(()=>{if(limit&&!armed||playing&&!window.sonaStage)tick()},250)
+// The audio clock owns the deadline. Only wake the page to refresh visible
+// time or progress. A paused or untimed player does not need a heartbeat.
+let ticker
+function syncTicker(){
+ clearTimeout(ticker)
+ ticker=undefined
+ if(!(limit&&!armed||playing&&!window.sonaStage))return
+ const left=clockLeft(),progress=timed()||window.sonaStage?.sequences?.active
+ const refresh=!window.sonaStage||progress&&!document.hidden?250:1000
+ const next=(left%1||1)*1000+16
+ ticker=setTimeout(tick,Math.min(refresh,next))
+}
 show()

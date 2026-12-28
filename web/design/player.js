@@ -411,7 +411,7 @@
  $('#followingMode').onclick=()=>step(1)
  document.addEventListener('keydown',e=>{
   if(e.ctrlKey||e.altKey||e.metaKey||e.shiftKey)return
-  if(dlg.open)return
+  if(dlg.open||e.isComposing||e.target.isContentEditable||e.target.matches('input,textarea,select'))return
   if(e.code==='KeyP'&&!shelf.open&&!e.repeat){e.preventDefault();miniPlayer.open();return}
   if(e.code==='KeyM'){
    e.preventDefault()
@@ -425,7 +425,6 @@
    if(e.code==='Space')e.stopPropagation()
    return
   }
-  if(e.target.matches('input,textarea,select'))return
   if(rail.contains(e.target)&&e.code==='Space'){
    e.preventDefault();e.stopPropagation()
    if(!e.repeat)$('#play').click()
