@@ -6,6 +6,7 @@
   const id=name=>document.getElementById(name)
   const style=document.createElement('style')
   style.textContent=`
+    html:not([data-mini]) #miniWindow{display:grid}
     html[data-mini] :is(.logo,#current,#ribbon,#progress,#quickTimer,#afterSession,#allModes,#full,#cinema,#saveSounds,#exitHint){display:none!important}
     html[data-mini] header,html[data-mini] footer,html[data-mini] .tools,html[data-mini] .volume,html[data-mini] .transport{opacity:1!important;pointer-events:auto!important;transform:none!important;visibility:visible!important}
     html[data-mini] header{position:fixed!important;inset:5px 8px auto 16px!important;display:flex!important;align-items:center!important;gap:8px!important;z-index:4;isolation:isolate}
@@ -34,7 +35,7 @@
     html[data-mini] footer{position:fixed!important;inset:auto 0 10px!important;width:100%!important;padding:0!important;display:flex!important;justify-content:center!important}
     html[data-mini] .transport{display:flex!important;gap:10px!important;position:static!important}
     html[data-mini] #play{width:44px!important;height:44px!important}
-    html[data-mini] #stageBounds{inset:46px 20px 62px!important}
+    html[data-mini] #stageBounds{inset:50px 20px 62px!important}
   `
   document.head.append(style)
   // Mirror the player's text, including the frozen time on pause. Never run
@@ -52,8 +53,9 @@
   pin.onclick=()=>host.postMessage('pin')
   button.before(pin)
   const vol=id('vol'),mute=id('mute')
+  vol.setAttribute('aria-orientation','horizontal')
   document.querySelector('.volume').addEventListener('wheel',e=>{
-    if(e.ctrlKey||e.metaKey||!e.deltaY||e.target.closest('#next'))return
+    if(e.ctrlKey||e.metaKey||!e.deltaY||!e.target.closest('#vol,#mute'))return
     e.preventDefault()
     const value=Number(vol.value)
     vol.value=String(value-Math.sign(e.deltaY)*Math.min(4,Math.ceil(Math.abs(e.deltaY)*(e.deltaMode?1:1/30))))
@@ -72,6 +74,7 @@
   const changes=new MutationObserver(update)
   function showCompact(value){
     document.documentElement.toggleAttribute('data-mini',value)
+    vol.setAttribute('aria-orientation',value?'vertical':'horizontal')
     button.setAttribute('aria-label',value?'Развернуть':'Мини-плеер')
     if(window.sonaStage){
       window.sonaStage.hideIdle=()=>!compact()

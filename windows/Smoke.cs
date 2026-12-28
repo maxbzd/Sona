@@ -36,7 +36,7 @@ namespace Sona {
                         }
                     } catch(ArgumentException) {} catch(InvalidOperationException) {}
                 }
-                if(i==0)await Task.Delay(1800);
+                if(i==0)await Task.Delay(4500);
             }
             return $" {label} {ram/1048576} MiB private, {cpu/10000d/watch.Elapsed.TotalSeconds:F0} ms CPU/s";
         }
@@ -55,6 +55,10 @@ namespace Sona {
                 await Until(()=>!TopMost && !pinned,"unpin");
                 await Verify("document.querySelector('#miniPin').getAttribute('aria-pressed')==='false'");
                 var location=Bounds;
+                var outside=new System.Drawing.Rectangle(-24000,-16000,500,400);
+                if(!Screen.FromRectangle(Fit(outside)).WorkingArea.Contains(Fit(outside)))throw new Exception("Orphaned window");
+                SaveLayout();
+                if(!System.IO.File.Exists(LayoutFile))throw new Exception("No persisted layout");
                 SetMini(false);
                 SetMini(true);
                 if(Bounds!=location || TopMost)throw new Exception("Mini bounds or pin");
@@ -75,14 +79,22 @@ namespace Sona {
                 await Verify("scheduledFrame===null");
                 stats+=await Usage("tray playing");
                 await Verify("playing && ctx.state==='running'");
+                Reveal();
+                await Until(()=>Visible && mini && Bounds==location,"reveal last window");
                 Restore();
                 await Until(()=>Visible && !mini && !TopMost,"restore window");
                 await Verify("!document.documentElement.hasAttribute('data-mini') && !document.querySelector('#miniCaption').offsetWidth");
                 play.PerformClick();
                 await Verify("!playing");
                 await Until(()=>!active,"paused tray");
+                Close();
+                await Until(()=>!Visible,"pause inside tray");
+                await Until(()=>browser.CoreWebView2.IsSuspended,"tray idle");
+                Reveal();
+                await Verify("!document.hidden && !playing");
                 WindowState=FormWindowState.Minimized;
                 await Until(()=>browser.CoreWebView2.IsSuspended,"automatic suspend");
+                await Task.Delay(1500);
                 stats+=await Usage("tray suspended");
                 play.PerformClick();
                 await Until(()=>active,"wake from tray");

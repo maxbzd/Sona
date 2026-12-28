@@ -43,12 +43,17 @@ namespace Sona {
         FormWindowState was, beforeFull;
         [DllImport("dwmapi.dll")]
         static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
+        readonly float scale;
+        Size Pixels(int width,int height) => new Size((int)Math.Round(width*scale),(int)Math.Round(height*scale));
         public Player() {
             Text = "Sona";
             Icon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);
             BackColor = Color.Black;
-            MinimumSize = new Size(340,320);
-            Size = new Size(Math.Min(1180,Screen.PrimaryScreen.WorkingArea.Width),Math.Min(800,Screen.PrimaryScreen.WorkingArea.Height));
+            using(var screen=Graphics.FromHwnd(IntPtr.Zero))scale=screen.DpiX/96f;
+            MinimumSize=SizeFromClientSize(Pixels(324,280));
+            var initial=Pixels(1180,800);
+            var workArea=Screen.PrimaryScreen.WorkingArea;
+            Size=new Size(Math.Min(initial.Width,workArea.Width),Math.Min(initial.Height,workArea.Height));
             StartPosition = FormStartPosition.CenterScreen;
             LoadLayout();
             Controls.Add(browser);
@@ -66,7 +71,7 @@ namespace Sona {
             menu.Items.Add("Выйти",null,(_,e)=>{exiting=true;Close();});
             tray = new NotifyIcon { Icon=Icon, Text="Sona", ContextMenuStrip=menu, Visible=true };
             tray.MouseClick+=(_,e)=>{
-                if(e.Button==MouseButtons.Left)Restore();
+                if(e.Button==MouseButtons.Left)Reveal();
                 if(e.Button==MouseButtons.Middle)play.PerformClick();
             };
             UpdateTray();
@@ -85,8 +90,12 @@ namespace Sona {
         }
         public void Restore() {
             if(mini)SetMini(false);
+            Reveal();
+        }
+        void Reveal() {
             Show();
             if(WindowState==FormWindowState.Minimized)WindowState=lastState;
+            if(WindowState==FormWindowState.Normal && !full)Bounds=Fit(Bounds);
             Activate();
         }
         void SetMini(bool value) {
@@ -99,7 +108,7 @@ namespace Sona {
                 WindowState=FormWindowState.Normal;
                 previous=Bounds;
                 var area=Screen.FromControl(this).WorkingArea;
-                var size=SizeFromClientSize(new Size((int)Math.Round(380*DeviceDpi/96d),(int)Math.Round(310*DeviceDpi/96d)));
+                var size=SizeFromClientSize(Pixels(380,310));
                 Bounds=Fit(compactBounds.IsEmpty?new Rectangle(area.Right-size.Width-20,area.Bottom-size.Height-20,size.Width,size.Height):compactBounds);
             } else {
                 compactBounds=WindowState==FormWindowState.Normal?Bounds:RestoreBounds;
@@ -175,6 +184,7 @@ namespace Sona {
                         UpdateTray();
                         VisibilityChanged(this,EventArgs.Empty);
                         Send(mini?"mini":"normal");
+                        if(mini)Send(pinned?"pinned":"unpinned");
                     }catch(Exception ex){if(!IsDisposed)MessageBox.Show(this,ex.Message,"Sona");}
                 };
                 core.ContainsFullScreenElementChanged+=(_,args)=>FullScreen(core.ContainsFullScreenElement);

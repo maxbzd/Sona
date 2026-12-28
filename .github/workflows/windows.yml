@@ -15,14 +15,14 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 12
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           sparse-checkout: |
             /windows/
             /web/design/app/sona-192.png
           sparse-checkout-cone-mode: false
           persist-credentials: false
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: '8.0.x'
       - name: Package the player and per-user setup
@@ -41,7 +41,7 @@ jobs:
           dotnet build windows/Sona.csproj -c Release --no-restore -o smoke -p:DefineConstants=SONA_SMOKE
           if ($LASTEXITCODE) { throw 'Smoke build failed' }
           $app = Start-Process -PassThru -FilePath "$pwd/smoke/Sona.exe" -WorkingDirectory "$pwd/smoke"
-          if (!$app.WaitForExit(100000)) {
+          if (!$app.WaitForExit(130000)) {
             $app.Kill()
             throw 'WebView2 test timed out'
           }
@@ -52,7 +52,7 @@ jobs:
             Write-Output "::error::$($result -replace '\r?\n',' ')"
             throw 'Windows smoke test failed'
           }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: Sona-Windows-x64
           path: dist/
@@ -64,11 +64,11 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           sparse-checkout: windows
           persist-credentials: false
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           name: Sona-Windows-x64
           path: dist
