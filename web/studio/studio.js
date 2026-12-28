@@ -556,7 +556,7 @@ async function build(session){
   if(sessionMix)sessionEnvelope(u,selection.offset||0,false,switching)
   else if(switching&&!onset)powerFade(u.bus.gain,fadeIn,1,at,blend)
   else ramp(u.bus.gain,1,switching?.26:.055)
-  if(armed&&playing)resetClock(limit,false,selection?.offset||0)
+  if(armed&&playing)resetClock(limit,false,clockOffset)
   queue?.planAhead(u)
   resumeSession=undefined
   loading=0;show()
@@ -592,9 +592,10 @@ async function start(session,restart=false){
  if(!limit)clearCue()
  ramp(master.gain,level?1:0,.09)
  if(!unit||restart)await build(restart?session:resumeSession)
- else if(armed)resetClock(limit,false,record?.offset||0)
+ else if(armed)resetClock(limit,false,clockOffset)
 }
 function pause(){
+ holdClock()
  // During a switch, unit still belongs to the outgoing mode. Resuming
  // that graph would play the wrong take and its queue is already obsolete.
  if(loading||!unit){
@@ -674,6 +675,5 @@ if($('#library'))$('#library').onclick=()=>catalog(record?.g.scenario)
 const timerControl=$('#timer')||document.createElement('button')
 timerControl.id='timer'
 if(!nav)timerControl.innerHTML='<span id="time">Таймер</span>'+svg('chevron')
-timerControl.onclick=timerPanel
-setInterval(()=>{if(limit||playing&&!window.sonaStage)tick()},250)
+setInterval(()=>{if(limit&&!armed||playing&&!window.sonaStage)tick()},250)
 show()

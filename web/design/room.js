@@ -29,7 +29,7 @@ const room=(()=>{
  const icon=id=>marks[id]?'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="'+marks[id]+'"/></svg>':svg(id)
  const txt=(el,value)=>{if(el.textContent!==value)el.textContent=value}
  const play=$('#play'),timeline=$('#progress'),remain=$('#remain'),stages=$('.stages')
- const left=()=>!limit?0:armed?limit*60-(record?.offset||0):Math.max(0,deadline-(ctx?.currentTime||0))
+ const left=clockLeft
  // Keep the same position when rebuilding a deadline with a new duration.
  const elapsed=()=>limit?Math.max(0,Math.round((limit*60-left())*1000)/1000):0
  const phasesByType={
@@ -50,7 +50,16 @@ const room=(()=>{
   if(sequences.active){sequences.progress(time);return}
   const clock=format(Math.ceil(time-1e-7))
   const timerLeft=$('#timerLeft')
-  if(timerLeft)txt(timerLeft,limit?clock:'Выкл')
+  if(timerLeft){
+   if(limit)txt(timerLeft,clock)
+   else{
+    heading('Время вышло')
+    txt($('#content .primary'),'Установить таймер')
+    const b=timerLeft.closest('button')
+    txt(b,'Закрыть')
+    b.onclick=close
+   }
+  }
   if(timeline.hidden)return
   const label=finished?'Сеанс завершён':active?(playing?'':'Пауза · ')+clock:(playing?'Таймер':'Таймер на паузе')+' · '+clock
   txt(remain,label)

@@ -62,7 +62,13 @@ with sync_playwright() as pw:
 
     phase(0,18)
     assert p.evaluate('limit===2 && focusDuration===120')
-    p.evaluate('deadline=ctx.currentTime+.25')
+    # The outgoing phase must not advance during the gain fade on pause.
+    p.evaluate('resetClock(2,false,119.88); $("#play").click()')
+    p.wait_for_function('ctx.state==="suspended"')
+    p.wait_for_timeout(300)
+    assert p.evaluate('!playing && armed && sequences.snapshot().index===0 && room.left()>0')
+    assert '0:01' in p.inner_text('#remain')
+    p.click('#play')
     phase(1,6)
     assert p.locator('.currentBreak').count()==1 and p.evaluate('limit===1')
     p.click('#play')
