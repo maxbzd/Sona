@@ -34,6 +34,7 @@ namespace Sona {
         readonly WebView2 browser = new WebView2 { Dock = DockStyle.Fill, DefaultBackgroundColor = Color.Black, AllowExternalDrop = false };
         readonly NotifyIcon tray;
         readonly ToolStripMenuItem play, compact;
+        readonly ToolStripItem backMode, nextMode;
         bool exiting, mini, ready, tip, full;
         Rectangle previous, normal;
         FormWindowState was, beforeFull;
@@ -54,8 +55,8 @@ namespace Sona {
             menu.Items.Add(new ToolStripSeparator());
             play = new ToolStripMenuItem("Слушать",null,(_,e)=>Send("play"));
             menu.Items.Add(play);
-            menu.Items.Add("Предыдущий режим",null,(_,e)=>Send("previousMode"));
-            menu.Items.Add("Следующий режим",null,(_,e)=>Send("followingMode"));
+            backMode = menu.Items.Add("Предыдущий режим",null,(_,e)=>Send("previousMode"));
+            nextMode = menu.Items.Add("Следующий режим",null,(_,e)=>Send("followingMode"));
             menu.Items.Add("Включить или выключить звук",null,(_,e)=>Send("mute"));
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Выйти",null,(_,e)=>{exiting=true;Close();});
@@ -156,6 +157,8 @@ namespace Sona {
                     if(args.Source!=Home || core.Source!=Home)return;
                     switch(args.WebMessageAsJson){
                         case "\"mini\"":SetMini(!mini);break;
+                        case "\"locked\"":backMode.Enabled=nextMode.Enabled=false;break;
+                        case "\"modes\"":backMode.Enabled=nextMode.Enabled=true;break;
                         case "\"playing\"":play.Text="Пауза";break;
                         case "\"paused\"":play.Text="Слушать";break;
                     }

@@ -26,8 +26,30 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(SimpleHTTPRequestHandler,direct
         base=deployed.rstrip('/')
     page.route('**/*.mp3*',lambda r:r.abort())
     page.route('**/*.opus*',lambda r:r.abort())
-    page.goto(base+'/lab/')
+    if not deployed:
+        page.route('**/lab/deck.mjs*',lambda r:r.abort(),times=1)
+        page.goto(base+'/lab/')
+        page.wait_for_selector('#retry')
+        page.route('**/texture.json*',lambda r:r.fulfill(status=503),times=1)
+        with page.expect_navigation():
+            page.click('#retry')
+        page.click('#retry')
+    else:
+        page.goto(base+'/lab/')
     page.wait_for_selector('#play:enabled')
+    assert page.locator('#mode option').count()==14
+    # An unanswered request on one side must not leave the pair stuck forever.
+    if not deployed:
+        page.evaluate('''()=>{
+          window.normal={readDeep,soundBytes,setTimeout}
+          readDeep=soundBytes=()=>new Promise(()=>{})
+          window.setTimeout=(fn,delay,...args)=>normal.setTimeout.call(window,fn,delay===25000?350:delay,...args)
+        }''')
+        page.click('#play')
+        page.wait_for_function("document.querySelector('#status').textContent.includes('Повторите')")
+        assert page.get_attribute('#play','aria-busy')=='false'
+        page.evaluate('()=>{window.setTimeout=normal.setTimeout;readDeep=normal.readDeep;soundBytes=normal.soundBytes}')
+        print('Recovered from unavailable metadata and stalled audio')
     # Preserve scheduling, correction curves and stereo routing, replacing only I/O.
     page.evaluate("""()=>{
       const signal=()=>{
@@ -91,12 +113,21 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(SimpleHTTPRequestHandler,direct
     page.fill('#note','test <b>one</b>')
     page.click('form button')
     assert page.inner_text('li span')=='test <b>one</b>'
+    page.fill('#note','черновик B')
+    stamp=page.inner_text('#stamp')
+    page.click('#duration button[value="7200"]')
+    assert not page.input_value('#note')
+    page.click('#duration button[value="1800"]')
+    assert page.input_value('#note')=='черновик B' and page.inner_text('#stamp')==stamp
     with page.expect_download() as result:
         page.click('#export')
-    assert json.loads(result.value.path().read_text())['results'][0]['adaptive'] is None
+    report=result.value.path().read_text()
+    assert 'черновик' not in report and json.loads(report)['results'][0]['adaptive'] is None
     page.click('#answers button[value="2"]')
     page.click('#next')
+    assert not page.input_value('#note')
     page.select_option('#past','0')
+    assert page.input_value('#note')=='черновик B' and page.inner_text('#stamp')==stamp
     assert page.locator('li').count()==1
     page.click('li button:first-child')
     for w,h in [(320,740),(390,840),(1366,768),(2560,1440),(3840,2160)]:
@@ -129,8 +160,30 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(SimpleHTTPRequestHandler,direct
         page.mouse.click(x,y)
         assert page.inner_text('#hover')==page.inner_text('#position')
         assert abs(int(page.input_value('#seek'))-(x-box['x'])*28800/box['width'])<=1
+    # A single malformed note must not discard the rest of a comparison.
+    page.evaluate('''()=>{
+      const a=JSON.parse(localStorage['sona.lab.v2'])
+      a[0].notes.push(null,{time:'bad',side:0,text:'bad'})
+      a.push({mode:0,duration:1800,seed:1,guided:1,heard:[],notes:[null]})
+      a.push({mode:0,duration:1800,seed:-1,guided:1,heard:[],notes:[]})
+      localStorage['sona.lab.v2']=JSON.stringify(a)
+    }''')
     page.reload()
     page.wait_for_selector('#play:enabled')
+    assert page.locator('#answers button:enabled').count()==0
+    page.set_viewport_size(dict(width=320,height=740))
+    page.select_option('#mode','2')
+    assert page.evaluate('''()=>document.documentElement.scrollWidth<=320&&
+      [...document.querySelectorAll('#answers button,#mode')].every(e=>e.scrollWidth<=e.clientWidth+1)''')
+    page.select_option('#mode','0')
+    page.select_option('#past','0')
+    assert page.inner_text('li span')=='test <b>one</b>'
+    assert page.input_value('#note')=='черновик B' and page.inner_text('#stamp')==stamp
+    page.click('form button')
+    page.select_option('#past','1')
+    page.select_option('#past','0')
+    assert page.locator('li').count()==2 and not page.input_value('#note')
+    print('Draft isolation, report, recovery and narrow layout passed')
     assert not errors, errors
     if not deployed:
         page.close()
@@ -152,7 +205,21 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(SimpleHTTPRequestHandler,direct
         assert page.evaluate("messages.includes('mini')")
         page.evaluate("send('followingMode')")
         assert page.evaluate("mainIndex()===1 && !playing")
+        page.keyboard.press('h')
+        assert page.evaluate("!document.querySelector('header').inert")
+        page.evaluate("resetClock(25,true);document.body.classList.add('listening')")
+        page.wait_for_function("document.querySelector('#miniCaption').innerText.includes('25:00')")
+        assert 'Поток' in page.inner_text('#miniCaption')
+        assert page.evaluate('''()=>{
+          const tools=getComputedStyle(document.querySelector('.tools'))
+          return tools.opacity==='1'&&tools.pointerEvents!=='none'
+        }''')
+        page.evaluate("document.body.classList.add('inSession')")
+        page.wait_for_function("messages.at(-1)==='locked'")
+        page.evaluate("document.body.classList.remove('inSession')")
+        page.wait_for_function("messages.at(-1)==='modes'")
         page.evaluate("send('normal')")
+        assert not page.is_visible('#miniCaption')
         assert page.evaluate("!document.documentElement.hasAttribute('data-mini')")
         assert not errors, errors
         print('Windows bridge commands passed')

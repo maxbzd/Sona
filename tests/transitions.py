@@ -85,7 +85,7 @@ with sync_playwright() as pw:
         for(let k=0;k<rgba.length;k+=4)sum+=rgba[k]
         return sum
       }
-      for(const id of [1,33,1,6,1,12,0,3,0,11,0,2,33,2,0]){
+      for(const id of [1,33,1,6,1,12,13,12,0,3,1,3,0,11,0,2,33,2,0]){
         const pair=identity+'>'+id, samples=[light()]
         choose(id)
         do{
@@ -94,7 +94,12 @@ with sync_playwright() as pw:
           check(samples.length<110,'stalled '+pair)
         }while(weave.active)
         const a=samples[0],b=samples.at(-1)
-        check(Math.min(...samples)>.55*Math.min(a,b),'blackout '+pair)
+        const narrow=['2>33','33>2','1>3','3>1'].includes(pair)
+        check(Math.min(...samples)>(narrow?.695:.55)*Math.min(a,b),'blackout '+pair)
+        if(pair==='12>13'||pair==='13>12'){
+          const jumps=samples.slice(1).map((v,i)=>Math.abs(v-samples[i]))
+          check(Math.max(...jumps)<.09*Math.max(a,b),'abrupt splash '+pair)
+        }
         check(Math.max(...samples)<1.65*Math.max(a,b),'flash '+pair)
       }
       // Interrupt a morph at the midpoint, when the original pictures have
