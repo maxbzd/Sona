@@ -2,7 +2,7 @@
 // documents separate because their relative resource paths differ.
 const base=self.registration.scope
 const prefix='sona-shell:'+base+':'
-const version=prefix+'7bd549f2a7c239e56549'
+const version=prefix+'cb9d0982e369387611d9'
 const absolute=path=>new URL(path,base).href
 const pages=new Map(['','design/'].flatMap(path=>[
  [absolute(path),absolute(path)], [absolute(path+'index.html'),absolute(path)]
