@@ -52,7 +52,7 @@ namespace Sona {
             StartPosition = FormStartPosition.CenterScreen;
             LoadLayout();
             Controls.Add(browser);
-            var menu = new ContextMenuStrip { ShowImageMargin = false };
+            var menu = CreateMenu();
             menu.Items.Add("Открыть Sona",null,(_,e)=>Restore());
             compact = new ToolStripMenuItem("Мини-плеер",null,(_,e)=>SetMini(!mini));
             menu.Items.Add(compact);
@@ -193,7 +193,10 @@ namespace Sona {
         protected override void OnFormClosing(FormClosingEventArgs e) {
             SaveLayout();
             if(!exiting && e.CloseReason==CloseReason.UserClosing){
-                e.Cancel=true;Hide();
+                e.Cancel=true;
+                // Let WebView2 see the control hide while its parent is still visible.
+                browser.Hide();
+                Hide();
                 if(!tip){tip=true;tray.ShowBalloonTip(3000,"Sona","Плеер в трее. Чтобы закрыть его, выберите «Выйти».",ToolTipIcon.Info);}
             }
             base.OnFormClosing(e);

@@ -72,6 +72,7 @@ namespace Sona {
                 await Task.Delay(8600);
                 if(browser.CoreWebView2.IsSuspended)throw new Exception("Suspended during playback");
                 await Verify("document.hidden");
+                await Verify("scheduledFrame===null");
                 stats+=await Usage("tray playing");
                 await Verify("playing && ctx.state==='running'");
                 Restore();

@@ -63,7 +63,7 @@ namespace Sona {
         void VisibilityChanged(object sender,EventArgs e) {
             if(IsDisposed || disposingNow)return;
             if(WindowState!=FormWindowState.Minimized)lastState=WindowState;
-            if(!ready)return;
+            if(!ready){if(!Background)browser.Show();return;}
             if(!Background)Wake();
             browser.Visible=!Background;
             ScheduleSleep();
