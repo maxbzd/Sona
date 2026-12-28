@@ -48,6 +48,7 @@ if ($LASTEXITCODE) { throw 'Installer build failed' }
 Compress-Archive -Path portable/* -DestinationPath ../dist/Sona-Portable-x64.zip -CompressionLevel Optimal
 Get-ChildItem ../dist | Format-Table Name,Length
 Get-ChildItem portable | Measure-Object -Property Length -Sum
+Write-Output "::notice::Setup $((Get-Item ../dist/SonaSetup.exe).Length) bytes, portable files $((Get-ChildItem portable | Measure-Object -Property Length -Sum).Sum) bytes"
 (Get-FileHash ../dist/SonaSetup.exe,../dist/Sona-Portable-x64.zip -Algorithm SHA256 | ForEach-Object {
   $_.Hash.ToLower()+'  '+(Split-Path $_.Path -Leaf)
 }) | Tee-Object -FilePath ../dist/SHA256SUMS.txt -Encoding ascii

@@ -21,6 +21,25 @@ namespace Sona {
             }
             throw new Exception(expression);
         }
+        async Task<string> Usage(string label) {
+            var processes=browser.CoreWebView2.Environment.GetProcessInfos();
+            var ids=new System.Collections.Generic.HashSet<int>{Process.GetCurrentProcess().Id};
+            foreach(var p in processes)ids.Add((int)p.ProcessId);
+            long cpu=0,ram=0;
+            var watch=Stopwatch.StartNew();
+            for(int i=0;i<2;i++) {
+                foreach(int id in ids) {
+                    try {
+                        using(var process=Process.GetProcessById(id)) {
+                            cpu+=(i==0?-1:1)*process.TotalProcessorTime.Ticks;
+                            if(i==1)ram+=process.PrivateMemorySize64;
+                        }
+                    } catch(ArgumentException) {} catch(InvalidOperationException) {}
+                }
+                if(i==0)await Task.Delay(1800);
+            }
+            return $" {label} {ram/1048576} MiB private, {cpu/10000d/watch.Elapsed.TotalSeconds:F0} ms CPU/s";
+        }
         async void TestWindow(object sender,EventArgs e) {
             var report="smoke.txt";
             try {
@@ -32,20 +51,46 @@ namespace Sona {
                 await Until(()=>TopMost && mini,"compact view");
                 await Verify("document.documentElement.hasAttribute('data-mini') && document.querySelector('#play').offsetWidth>0");
                 await Verify("document.querySelector('#miniCaption').innerText.includes('25:00') && document.querySelector('#miniCaption').innerText.includes('528')");
+                await browser.CoreWebView2.ExecuteScriptAsync("document.querySelector('#miniPin').click()");
+                await Until(()=>!TopMost && !pinned,"unpin");
+                await Verify("document.querySelector('#miniPin').getAttribute('aria-pressed')==='false'");
+                var location=Bounds;
+                SetMini(false);
+                SetMini(true);
+                if(Bounds!=location || TopMost)throw new Exception("Mini bounds or pin");
+                mute.PerformClick();
+                await Verify("level===0");
+                mute.PerformClick();
+                await Verify("level>0");
                 if(!tray.Visible)throw new Exception("Missing tray icon");
                 play.PerformClick();
                 await Verify("playing && !loading && unit?.current?.hz===528");
                 await Verify("/24:[0-5][0-9]/.test(document.querySelector('#miniCaption').innerText)");
+                var stats=await Usage("mini");
                 Close();
                 await Until(()=>!Visible,"hide to tray");
-                await Task.Delay(800);
+                await Task.Delay(8600);
+                if(browser.CoreWebView2.IsSuspended)throw new Exception("Suspended during playback");
+                await Verify("document.hidden");
+                stats+=await Usage("tray playing");
                 await Verify("playing && ctx.state==='running'");
                 Restore();
                 await Until(()=>Visible && !mini && !TopMost,"restore window");
                 await Verify("!document.documentElement.hasAttribute('data-mini') && !document.querySelector('#miniCaption').offsetWidth");
                 play.PerformClick();
                 await Verify("!playing");
-                System.IO.File.WriteAllText(report,"PASS WebView2, local 528 Hz, mini, tray, restore, pause");
+                await Until(()=>!active,"paused tray");
+                WindowState=FormWindowState.Minimized;
+                await Until(()=>browser.CoreWebView2.IsSuspended,"automatic suspend");
+                stats+=await Usage("tray suspended");
+                play.PerformClick();
+                await Until(()=>active,"wake from tray");
+                await Verify("playing && ctx.state==='running'");
+                Restore();
+                await Verify("!document.hidden && playing");
+                play.PerformClick();
+                await Verify("!playing");
+                System.IO.File.WriteAllText(report,"PASS WebView2, local 528 Hz, mini, pin, volume, tray, restore, suspend, wake."+stats);
             }catch(Exception ex){
                 System.IO.File.WriteAllText(report,ex.ToString());
             }finally{

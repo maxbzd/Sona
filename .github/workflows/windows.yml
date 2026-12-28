@@ -47,6 +47,7 @@ jobs:
           }
           $result = Get-Content smoke/smoke.txt -Raw
           Write-Output $result
+          if ($result.StartsWith('PASS')) { Write-Output "::notice::$result" }
           if (!$result.StartsWith('PASS')) {
             Write-Output "::error::$($result -replace '\r?\n',' ')"
             throw 'Windows smoke test failed'
