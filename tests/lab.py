@@ -203,6 +203,29 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(SimpleHTTPRequestHandler,direct
         page.wait_for_selector('#miniWindow',state='visible')
         page.click('#miniWindow')
         assert page.evaluate("messages.includes('mini')")
+        page.click('#miniPin')
+        assert page.evaluate("messages.includes('pin')")
+        page.evaluate("send('unpinned')")
+        assert page.get_attribute('#miniPin','aria-pressed')=='false'
+        assert page.get_attribute('#vol','aria-orientation')=='vertical'
+        page.hover('#mute')
+        page.mouse.wheel(0,120)
+        page.wait_for_function("level===.96")
+        scale=page.locator('#vol')
+        scale.click(position={'x':20,'y':76})
+        assert .1<page.evaluate('level')<.5
+        page.click('#mute')
+        page.wait_for_function("level===0 && messages.includes('muted')")
+        page.evaluate("send('mute')")
+        page.wait_for_function("level>0 && messages.at(-1)==='audible'")
+        for width,height in [(324,280),(380,310),(620,360)]:
+            page.set_viewport_size(dict(width=width,height=height))
+            assert page.evaluate('''()=>{
+              const boxes=['next','previousMode','play','followingMode','mute'].map(id=>document.getElementById(id).getBoundingClientRect())
+              return boxes.every((r,i)=>r.width>=40&&r.left>=0&&r.right<=innerWidth&&
+                r.bottom<=innerHeight&&(!i||r.left>=boxes[i-1].right))
+            }''')
+        page.set_viewport_size(dict(width=380,height=310))
         page.evaluate("send('followingMode')")
         assert page.evaluate("mainIndex()===1 && !playing")
         page.keyboard.press('h')
@@ -219,7 +242,8 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(SimpleHTTPRequestHandler,direct
         page.evaluate("document.body.classList.remove('inSession')")
         page.wait_for_function("messages.at(-1)==='modes'")
         page.evaluate("send('normal')")
-        assert not page.is_visible('#miniCaption')
+        assert not page.is_visible('#miniCaption') and not page.is_visible('#miniPin')
+        assert page.get_attribute('#vol','aria-orientation')=='horizontal'
         assert page.evaluate("!document.documentElement.hasAttribute('data-mini')")
         assert not errors, errors
         print('Windows bridge commands passed')

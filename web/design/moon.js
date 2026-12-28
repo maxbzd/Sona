@@ -71,7 +71,7 @@ window.moonLake=(()=>{
  // Connect up to seven taps. A swipe still belongs to the transport.
  const trail=[]
  const waterline=()=>{
-  const rest=height<=560?.338:width<=560?.365:.395
+  const rest=document.documentElement.hasAttribute('data-mini')?.52:height<=560?.338:width<=560?.365:.395
   return rest+(.545-rest)*ease(immersion)
  }
  let down

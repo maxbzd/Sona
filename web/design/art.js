@@ -83,8 +83,7 @@ function size(){
  dpr=Math.min(devicePixelRatio,2)
  if(document.hidden&&r)dpr=Math.min(dpr,window.sonaStage?.mini.density(r)??dpr)
  else if(covered)dpr=Math.min(dpr,1024/Math.max(width,height))
- // Switch visibility together with the backing store. A hidden tab without
- // a miniature keeps its last full-size image until it wakes up.
+ // A background mirror may still need the main surface at reduced resolution.
  canvas.style.visibility=document.hidden?'hidden':''
  const w=Math.round(width*dpr),h=Math.round(height*dpr)
  if(canvas.width!==w)canvas.width=w
@@ -2244,8 +2243,9 @@ const pictures=(()=>{
   const time=t+12
   const index=Math.floor(time/period)
   const hidden=smooth(immersion)
-  const center=Math.min(cy,frostLimit*.5)
-  const radius=Math.min(1.35*r,(center-12)/1.1)
+  const fit=Math.min(cy,frostLimit*.5)
+  const center=document.documentElement.hasAttribute("data-mini")?cy:fit
+  const radius=Math.min(1.35*r,(fit-12)/1.1)
   const scale=Math.min((radius*(1-hidden)+height*.376*hidden)/r,width*.415/r)
   const pixel=Math.max(1,r/220)/r
   const reveal=rise(0,1.95)
@@ -3155,7 +3155,18 @@ const overlayObserver=new MutationObserver(()=>{
  if(covered!==open){covered=open;invalidateSize()}
 })
 for(const panel of document.querySelectorAll('dialog'))overlayObserver.observe(panel,{attributes:true,attributeFilter:['open']})
+let releaseSurface
+function trimSurface(){
+ clearTimeout(releaseSurface)
+ if(document.hidden)releaseSurface=setTimeout(()=>{
+  if(document.hidden&&!window.sonaStage?.mini.opened){
+   canvas.width=canvas.height=0
+   resizePending=true
+  }
+ },2400)
+}
 document.addEventListener('visibilitychange',()=>{
+ trimSurface()
  cancelAnimationFrame(scheduledFrame)
  scheduledFrame=null
  invalidateSize()

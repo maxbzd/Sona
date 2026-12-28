@@ -109,7 +109,21 @@ with sync_playwright() as pw:
     page.evaluate('selectMode(0,false)')
     mini.wait_for_function("document.querySelector('strong').textContent==='Фокус'")
     assert mini.locator('canvas').bounding_box()['height']==height
+    # A hidden tab must keep painting its mirror. Reclaim the large backing
+    # store only after the last visible surface has gone away.
+    page.evaluate("""Object.defineProperty(document,'hidden',{configurable:true,value:true})
+                   document.dispatchEvent(new Event('visibilitychange'))""")
+    page.wait_for_timeout(2800)
+    assert page.evaluate('canvas.width>0 && canvas.width<innerWidth')
     mini.close()
+    page.wait_for_function('!canvas.width && !canvas.height')
+    page.evaluate("delete document.hidden;document.dispatchEvent(new Event('visibilitychange'))")
+    page.wait_for_function('canvas.width===innerWidth&&!resizePending&&scheduledFrame===null')
+    assert page.evaluate("""()=>{
+      const c=canvas.getContext('2d'),x=canvas.width/2,y=Math.round(cy*dpr)
+      return c.getImageData(x-200,y-200,400,400).data.some((v,i)=>i%4===0 && v>24)
+    }""")
+    print('Hidden canvas release and full-size repaint passed')
     assert not errors,errors
     print('Background mirror, paused draw count, resize and foreground recovery passed')
     browser.close()

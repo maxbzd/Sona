@@ -7,8 +7,6 @@
 #modeHint{top:calc(100% - 3px);font-size:13px;color:#ddd}
 #volumePct{display:block;pointer-events:none;opacity:0;position:absolute;bottom:100%;font-size:12px;color:#ddd;translate:30% 0;transition:opacity .22s;font-variant-numeric:tabular-nums}
 #volumePct.changing,.volume:has(#vol:focus-visible) #volumePct{opacity:1}
-#next:before{width:max-content;white-space:nowrap;content:"Новый вариант";position:absolute;bottom:100%;color:#eee;font-size:13px;opacity:0;pointer-events:none;transition:opacity .15s}
-#next:is(:hover,:focus-visible):before{opacity:1;transition-delay:.24s}
 @keyframes waiting{to{transform:rotate(1turn)}}
 #problem,#exitHint,#toast{position:fixed;left:50%;transform:translateX(-50%);z-index:7;background:#131313ef;border:1px solid #ffffff1d;border-radius:24px;display:flex;align-items:center;gap:12px;padding:8px 17px;font-size:14px;color:#ddd;max-width:94vw;width:max-content;filter:none}
 #toast,#problem{top:10%}
@@ -113,7 +111,7 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
  #quickTimer,#progress{top:64%}
  .inSession #progress{width:95vw;top:72%}
  .inSession #progress .stages{font-size:clamp(10px,3.15vw,13px)}
- #volumePct,#next:before{display:none}
+ #volumePct{display:none}
  .inSession #allModes:after{position:absolute;top:6px;right:2px}
  .complete #progress{top:66%}
  #afterSession{top:74%}
@@ -339,7 +337,16 @@ body:not(.reduce) .timerMode[open] .scale{animation:tuneIn .48s cubic-bezier(.2,
 #previousMode:hover svg{translate:-2px 0}
 #followingMode:hover svg{translate:2px 0}
 #allModes:hover svg,#quickTimer:hover svg,.tools button:hover svg{scale:1.09}
-:is(.tools,.transport,.volume) button:active svg{scale:.88}
+button,.getWindows{-webkit-tap-highlight-color:transparent}
+:is(.tools,.transport,.volume) button:active svg,#allModes:active svg,#quickTimer:active svg,#modeOptions:active svg{scale:.89;transition-duration:.085s}
+#modes button:active .glyph{scale:.92;transition-duration:.095s,.09s}
+dialog button:enabled:active{transition-duration:.09s}
+dialog button:not(.scale):enabled:active{transform:scale(.985)}
+@media(hover:none){
+ :is(.tools,.transport,.volume) button:not(#play):not(:active):hover{background:none}
+ .tools button:not(:active):hover svg{scale:1}
+ :is(#previousMode,#followingMode):hover svg{translate:none}
+}
 /* Keep the glow on one small layer. The hit target stays the same size. */
 #play{position:relative;will-change:opacity;box-shadow:0 0 0 0 white,0 0 16px transparent;transition:box-shadow .24s,background-color .24s}
 #play:active,.lake #play:active{transform:none;box-shadow:none;background:#d8d8d8;transition-duration:.09s}
@@ -439,7 +446,6 @@ dialog:not(#collection)[data-panel=nature]{scroll-padding-bottom:84px}
 #toast[data-place=session]{left:var(--edgeX);transform:none}
 #toast[data-place=finish]{bottom:auto;top:calc(var(--top) / 2);transform:translate(-50%,-50%)}
 #toast[data-place] button:hover,#problem button:hover{text-decoration:underline;text-underline-offset:4px}
-body:has(#toast[data-place=mix]:not([hidden])) #next:before{opacity:0}
 #problem{bottom:auto;top:calc(var(--top) / 2);transform:translate(-50%,-50%)}
 @media(max-width:900px),(max-height:820px){
  #toast[data-place]:not([data-place=finish]),#problem{top:calc(var(--top) + 4px);left:50%;right:auto;bottom:auto;transform:translateX(-50%)}

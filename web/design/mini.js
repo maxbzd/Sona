@@ -125,10 +125,10 @@ const miniPlayer=(()=>{
   win.addEventListener('pagehide',()=>{
    observer.disconnect()
    current.removeEventListener('resize',fit)
-   if(win===current){refs=null;draw=null;win=null}
+   if(win===current){refs=null;draw=null;win=null;trimSurface()}
   },{once:true})
   update();fit()
  }
  window.addEventListener('pagehide',()=>win?.close())
- return {open,update,wake,density,attach}
+ return {open,update,wake,density,attach,get opened(){return !!refs}}
 })()

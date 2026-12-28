@@ -257,7 +257,7 @@ dialog:not(#collection),dialog:not(#collection) .head{background:#0b0b0b}
 #modes{position:relative;display:flex;align-items:center;overflow-x:auto;scrollbar-width:none;height:78px;overscroll-behavior-x:contain;touch-action:pan-x}
 #modes::-webkit-scrollbar{display:none}
 #modes button{flex:0 0 var(--slot);height:60px;position:relative;padding:0;border-radius:12px;color:#ffffffbf;transition:color .28s;outline-offset:-3px}
-#modes .glyph{width:clamp(28px,2.2vw,38px);height:auto;stroke-width:1.95;overflow:visible;transition:transform .46s cubic-bezier(.22,.7,.24,1)}
+#modes .glyph{width:clamp(28px,2.2vw,38px);height:auto;stroke-width:1.95;overflow:visible;transition:transform .46s cubic-bezier(.22,.7,.24,1),scale .24s ease-out}
 #modes [aria-pressed=true]{color:#fff}
 #modes [aria-pressed=true] .glyph{transform:translateY(-3px) scale(1.25);stroke-width:2.1}
 #modes i{position:absolute;left:-8px;bottom:10px;width:16px;height:2px;border-radius:2px;background:white;pointer-events:none;transition:transform .54s cubic-bezier(.21,.77,.2,1)}

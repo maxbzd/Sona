@@ -43,6 +43,31 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(Handler, directory=site.paren
         assert page.evaluate("""async()=> (await caches.keys()).length===1 &&
           (await (await caches.open((await caches.keys())[0])).keys())
            .every(r=>!r.url.includes('/studio/'))""")
+        # Windows installer stays separate from the opt-in sound pack.
+        page.add_init_script("Object.defineProperty(navigator, 'userAgentData', {value:{platform:'Windows'}})")
+        page.reload()
+        page.wait_for_selector('#launch', state='detached')
+        page.click('#saveSounds')
+        setup=page.locator('.getWindows')
+        assert setup.is_visible() and setup.get_attribute('href') == 'https://github.com/maxbzd/Sona/releases/latest/download/SonaSetup.exe'
+        for width,height in [(340,288),(920,515),(3840,2160)]:
+            page.set_viewport_size(dict(width=width,height=height))
+            page.wait_for_timeout(150)
+            area=setup.bounding_box()
+            assert 0<=area['x'] and area['x']+area['width']<=width
+            assert 0<=area['y'] and area['y']+area['height']<=height
+        page.set_viewport_size(dict(width=1440,height=900))
+        context.set_offline(True)
+        setup.wait_for(state='hidden')
+        context.set_offline(False)
+        setup.wait_for(state='visible')
+        page.keyboard.press('Escape')
+        page.add_init_script("window.chrome.webview={}")
+        page.reload()
+        page.wait_for_selector('#launch', state='detached')
+        page.click('#saveSounds')
+        assert not page.locator('.getWindows').count()
+        print('Windows download, offline visibility and desktop shell exclusion passed')
         # Close the online document. No in-memory player state can help offline.
         page.close()
         context.set_offline(True)

@@ -3,9 +3,10 @@
  if(!window.caches||!crypto.subtle)return
  const base=new URL('./',document.querySelector('link[rel=manifest]').href).href
  const name='sona-media:'+base
+ const desktop=!window.chrome?.webview&&/^Win/i.test(navigator.userAgentData?.platform||navigator.platform)
  const toggle=document.createElement('button')
  toggle.id='saveSounds'
- toggle.setAttribute('aria-label','Звуки без интернета')
+ toggle.setAttribute('aria-label',desktop?'Скачать Sona и звуки для офлайн-прослушивания':'Звуки без интернета')
  toggle.setAttribute('aria-haspopup','dialog')
  toggle.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M3 15v2.5A2.5 2.5 0 0 0 5.5 20h13a2.5 2.5 0 0 0 2.5-2.5V15"/><path class="arrow" d="M12 3v12m-5-5 5 5 5-5"/><path class="check" d="m6 10 4 4 8-9"/></svg>'
  $('.tools').prepend(toggle)
@@ -19,6 +20,8 @@
   if(window.sonaSaved!==full){window.sonaSaved=full;room.connection()}
   toggle.dataset.state=full?'saved':running?'busy':done?'partial':''
   if(!panel?.isConnected)return
+  const link=panel.querySelector('.getWindows')
+  if(link)link.hidden=confirm||!navigator.onLine
   const ratio=total?done/total:0
   const find=s=>panel.querySelector(s)
   const primary=find('.primary'),secondary=find('.removeSounds')
@@ -27,6 +30,7 @@
    message||(full?'Теперь можно слушать без сети на этом устройстве.':
    running?'Можно закрыть это окно. Оставьте Sona открытой до конца загрузки.':
    done?'Уже сохранённые файлы не придётся загружать заново.':
+   desktop?'Сохраните звуки в этом браузере, чтобы слушать Sona без интернета.':
    'Сохраните звуки на этом устройстве, чтобы слушать Sona без подключения к сети.')
   const label=(node,text)=>{if(node.textContent!==text)node.textContent=text}
   label(find('h3'),title)
@@ -41,7 +45,7 @@
  }
  function render(){
   dlg.dataset.panel='offline'
-  $('#panel').textContent='Без интернета'
+  $('#panel').textContent=desktop?'Загрузки':'Без интернета'
   panel=document.createElement('div')
   panel.className='soundPack'
   let bars=''
@@ -50,6 +54,15 @@
    bars+='<rect x="'+(i*6+144)+'" y="'+(40-height/2)+'" width="2.2" height="'+height+'" rx="1.1"/>'
   }
   panel.innerHTML='<div class="soundBars" role="progressbar" aria-label="Звуки на устройстве"><svg viewBox="0 0 291 80"><defs><g id="fileWave">'+bars+'</g><clipPath id="fileReveal"><rect width="291" height="80"/></clipPath></defs><use href="#fileWave" fill="#626262"/><use href="#fileWave" fill="white" clip-path="url(#fileReveal)"/></svg></div><h3 role="status"></h3><p></p><div class="soundBytes"></div><button class="primary"></button><button class="removeSounds" hidden></button>'
+  if(desktop){
+   const link=document.createElement('a')
+   link.className='getWindows'
+   link.href='https://github.com/maxbzd/Sona/releases/latest/download/SonaSetup.exe'
+   link.target='_blank'
+   link.rel='noopener noreferrer'
+   link.innerHTML='<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M2 2h9v9H2zm11 0h9v9h-9zM2 13h9v9H2zm11 0h9v9h-9z"/></svg><span>Скачать Sona для Windows<small>Windows 10 / 11 · x64 · EXE · ≈ 2,3 МБ</small></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19h14M12 3v11m-5-5 5 5 5-5"/></svg>'
+   panel.append(link)
+  }
   content.append(panel)
   panel.querySelector('.primary').onclick=()=>{
    if(active)controller?.abort()
@@ -209,7 +222,8 @@
  navigator.serviceWorker.addEventListener('controllerchange',()=>{
   if(!busy()&&panel?.isConnected)refresh()
  })
- addEventListener('offline',()=>controller?.abort())
+ addEventListener('offline',()=>{controller?.abort();update()})
+ addEventListener('online',update)
  addEventListener('pageshow',()=>{if(!busy()&&files)refresh()})
  navigator.serviceWorker.ready.then(async()=>{
   if(await caches.has(name))await refresh()

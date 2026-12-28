@@ -19,3 +19,26 @@ dialog[data-panel=offline]{width:min(406px,92vw)}
 #content .soundPack .primary{width:100%;margin:23px 0 2px;font-size:15px}
 #content .removeSounds{justify-content:center;color:#aaa;width:100%;font-size:13px;margin-top:6px;border-radius:25px}
 @media(max-height:470px){.soundBars{display:none}}
+
+.getWindows{display:flex;align-items:center;gap:14px;padding:14px 12px;margin:14px 0 0;text-align:left;font-size:14px;font-weight:500;color:#eee;text-decoration:none;border-radius:16px}
+.getWindows span{flex:1}
+.getWindows small{display:block;font-size:12px;color:#aaa;margin-top:4px;font-weight:400}
+.getWindows svg{flex:none;width:19px}
+.getWindows svg:last-child{width:21px;color:#bbb}
+.getWindows:is(:hover,:focus-visible){background:#ffffff0c;color:white}
+.getWindows:focus-visible{outline:1px solid #bbb}
+.getWindows:active{background:#ffffff14}
+@media(prefers-reduced-motion:no-preference){
+ .getWindows{transition:background-color .2s}
+ .getWindows svg:last-child{transition:translate .24s,color .24s}
+ .getWindows:hover svg:last-child{translate:0 2px;color:white}
+ .getWindows:active svg:last-child{translate:0 4px}
+}
+@media(max-height:380px){
+ dialog[data-panel=offline]{padding-block:4px}
+ dialog[data-panel=offline] .head{min-height:38px;margin:0 auto 0;padding-block:0}
+ #content .soundPack h3{font-size:16px}
+ #content .soundPack p{font-size:13px;line-height:1.35;margin:4px auto}
+ #content .soundPack .primary{margin:7px 0 0;min-height:42px;padding-block:6px}
+ .getWindows{padding:7px 9px;margin-top:4px;gap:10px}
+}
