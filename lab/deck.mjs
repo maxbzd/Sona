@@ -71,6 +71,7 @@ export class Deck {
     const run=this.run
     this.run=null
     if(!run)return
+    clearTimeout(run.timeout)
     run.request.abort()
     if(run.ready){
       const g=run.mix.gain,now=ctx.currentTime,v=g.value
@@ -135,6 +136,9 @@ export class Deck {
         return buffer
       }
       const indices=run.plans.map(plan=>locate(plan,position))
+      // A server can leave either version hanging, even after sending headers.
+      // Keep the play button usable and abort both sides as one unit.
+      run.timeout=setTimeout(()=>fail(Error('Истекло время загрузки пары')),25000)
       const initial=[]
       await Promise.all(run.plans.flatMap((plan,side)=>{
         const i=indices[side],ids=[i]
@@ -142,6 +146,7 @@ export class Deck {
         return ids.map(async id=>initial.push([side,id,await clip(plan,id)]))
       }))
       if(signal.aborted)return
+      clearTimeout(run.timeout)
       pending.clear()
       run.bus=run.plans.map((_,i)=>{
         const b=ctx.createGain()

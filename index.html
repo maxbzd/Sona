@@ -4305,14 +4305,14 @@ function createWeave({smooth,nib,ellipse,line}){
    const arrive=smooth(p/(rapid?.46:fast?.63:.59))
    // Give the first ribs of the tunnel and the narrow orbit strokes
    // time to arrive before erasing the old silhouette.
-   const lag=target===2?.125:target===33||target===4?.085:0
+   const lag=target===2?.2:target===33?.15:target===4?.085:0
    const release=rapid?smooth((p-.11)/.61):smooth((p-lag)/((fast?.79:.86)-lag))
    const clear=smooth(p/(rapid?.39:.48))
    for(let i=0;i<base.length;i++){
     if(i===target||!base[i])continue
     weights[i]=base[i]*(1-(i===anchor?release:clear))
     const end=extent(i)
-    const retreat=i===6?.28:i===8?.48:.37
+    const retreat=i===6||i===2?.28:i===8?.48:.37
     const phase=Math.min(initialPhases[i],end)
     const finish=rapid&&i===anchor?Math.min(end-phase,elapsed):0
     phases[i]=(phase+finish)*(1-retreat*(rapid?release:smooth(p/.82)))
@@ -4330,7 +4330,9 @@ function createWeave({smooth,nib,ellipse,line}){
   // The lattice spans the screen. Eight filaments cannot carry all
   // that light alone in the middle, particularly against the noise field.
   const grid=source===0||target===0
-  const overlap=shower?.68:grid&&!paired?.655:.58
+  // A book loses most of its ink as its two halves meet at the spine.
+  const page=source===3||target===3
+  const overlap=shower?.705:grid&&!paired?.655:page?.63:.58
   const out=1-smooth(p/overlap)
   const into=smooth((p-1+overlap)/overlap)
   for(let i=0;i<weights.length;i++)weights[i]=base[i]*out
@@ -4414,12 +4416,17 @@ function createWeave({smooth,nib,ellipse,line}){
    const X=sky[i][k],Y=sky[i][k+1]
    const depth=.13+.65*(.5+.5*cos(i*17+j))
    const x=X+.09*t*t,y=mix(Y,depth,t*t)
-   if(h>0){
-    const d=.016+.22*(1-(1-smooth(h))**2)
-    ellipse(x,y,d,d*.21,alpha*(1-smooth(h)))
-   }else{
-    line(x,y,x-.008*t,y-.096*t,alpha*t,1.12)
-    nib(x,y,white*(.72+.51*seed),alpha)
+   // The tail reaches the surface just after the tip. Let the first
+   // ripple inherit the tip's light, then spread it over the growing rim.
+   const tail=1-smooth(h/.21)
+   if(tail>0){
+    line(x,y,x-.008*t*tail,y-.096*t*tail,alpha*t*tail,1.12)
+    nib(x,y,white*(.72+.51*seed),alpha*tail)
+   }
+   if(h>0&&h<1){
+    const spread=smooth(h)
+    const d=.016+.22*spread*(2-spread)
+    ellipse(x,y,d,d*.21,alpha*(1-tail)*(1-spread)/(1+1.45*spread))
    }
   }
  }

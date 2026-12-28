@@ -1,5 +1,5 @@
 import {timeline,locate,differences,names} from './plan.mjs'
-import {Deck} from './deck.mjs?v=3'
+import {Deck} from './deck.mjs?v=4'
 const $=id=>document.getElementById(id)
 const play=$('play'),seek=$('seek'),canvas=document.querySelector('canvas')
 const fmt=t=>new Date(Math.floor(t)*1000).toISOString().slice(11,19)
@@ -10,13 +10,54 @@ const storeKey='sona.lab.v2'
 let trials=[],trial,data,chart='map',timer,scrub,firstHeard,active,mark,targets,pausedError=''
 const deck=new Deck(status=>{
   pausedError=status
+  play.setAttribute('aria-busy',String(!!deck.run&&!deck.run.ready))
   play.classList.toggle('on',!!deck.run)
   play.setAttribute('aria-label',deck.run?'Пауза':'Слушать')
   tick()
 })
 function save(){
-  try{localStorage.setItem(storeKey,JSON.stringify(trials))}
-  catch{$('hint').textContent='Хранилище недоступно. Скачайте отчёт.'}
+  try{
+    localStorage.setItem(storeKey,JSON.stringify(trials))
+    $('storageWarning').hidden=true
+  }catch{$('storageWarning').hidden=false}
+}
+function validNote(n,duration){
+  return n&&Number.isFinite(n.time)&&n.time>=0&&n.time<=duration&&
+    [0,1].includes(n.side)&&typeof n.text==='string'&&n.text.trim()
+}
+function readTrials(){
+  try{
+    const saved=JSON.parse(localStorage.getItem(storeKey))
+    if(!Array.isArray(saved))return []
+    const lengths=buttons('duration').map(b=>+b.value)
+    return saved.filter(t=>t&&Number.isInteger(t.mode)&&names[t.mode]&&lengths.includes(t.duration)&&
+      Number.isInteger(t.seed)&&t.seed>=0&&t.seed<=0xffffffff&&[0,1].includes(t.guided)).map(t=>({
+        mode:t.mode,duration:t.duration,seed:t.seed,guided:t.guided,date:t.date,
+        notes:Array.isArray(t.notes)?t.notes.filter(n=>validNote(n,t.duration)):[],
+        heard:[0,1].map(i=>t.heard?.[i]===true),
+        answer:[0,1,2].includes(t.answer)?t.answer:undefined
+      }))
+  }catch{return []}
+}
+// A draft belongs to one pair in this tab. Keep the original time and side
+// even if the user seeks or switches to another comparison before saving.
+const drafts=new WeakMap()
+const draftKey=()=>[storeKey,'draft',trial.mode,trial.duration,trial.seed,trial.date].join('.')
+function keepDraft(){
+  const draft=mark&&{...mark,text:$('note').value}
+  drafts.set(trial,draft)
+  try{
+    if(draft)sessionStorage.setItem(draftKey(),JSON.stringify(draft))
+    else sessionStorage.removeItem(draftKey())
+  }catch{}
+}
+function restoreDraft(){
+  let draft=drafts.get(trial)
+  if(draft===undefined){
+    try{draft=JSON.parse(sessionStorage.getItem(draftKey()))}catch{}
+  }
+  mark=validNote(draft,trial.duration)?{time:draft.time,side:draft.side}:null
+  $('note').value=mark?draft.text:''
 }
 const wave=new Float32Array(4096),freq=new Float32Array(2048),bands=new Float32Array(48)
 let accent, lastCheck
@@ -194,7 +235,7 @@ function change(mode,duration,fresh=false,prior){
   trial=pair
   accent=null;lastCheck=0
   $('accent').parentElement.hidden=true
-  mark=null;scrub=null;pausedError='';history.length=0;bands.fill(0)
+  scrub=null;pausedError='';history.length=0;bands.fill(0)
   const pairs=trials.filter(r=>r.mode===mode&&r.duration===duration)
   $('past').parentElement.hidden=pairs.length<2
   $('past').replaceChildren(...pairs.map((r,i)=>new Option('Пара '+(i+1)+' · '+new Date(r.date).toLocaleString('ru'),i,false,r===trial)))
@@ -203,7 +244,7 @@ function change(mode,duration,fresh=false,prior){
   $('mode').value=mode
   $('length').textContent=fmt(duration)
   seek.max=duration
-  $('note').value=''
+  restoreDraft()
   select('duration',duration)
   focusSide(0);notes();vote();draw();save()
   $('jump').disabled=!targets.length
@@ -217,16 +258,27 @@ function chartMode(value){
   draw();tick()
 }
 async function init(){
-  const [texture]=await Promise.all([fetch('../studio/texture.json?v=1').then(r=>r.json()),
-    loadFocus(),...Object.values(extended).map(list=>loadMode(list))])
+  $('retry').hidden=true
+  $('status').textContent='Подготовка графиков…'
+  const request=new AbortController(),{signal}=request
+  const timeout=setTimeout(()=>request.abort(),25000)
+  let texture
+  try{
+    const metadata=fetch('../studio/texture.json?v=1',{signal}).then(r=>{
+      if(!r.ok)throw Error('Не удалось загрузить карту активности')
+      return r.json()
+    })
+    ;[texture]=await Promise.all([metadata,loadFocus(signal),...Object.values(extended).map(list=>loadMode(list,signal))])
+    signal.throwIfAborted()
+    if(!texture?.banks)throw Error('Нет карты активности')
+  }finally{clearTimeout(timeout);request.abort()}
   data={texture,short:groups,bank:deepBank,openings:focusOpenings,errors:joinErrors,
     matches:focusMatches,banks:extended,Plan:Object.assign(FocusPlan,{FlowPlan,SleepPlan,pickClip})}
-  try{
-    const saved=JSON.parse(localStorage.getItem(storeKey))
-    if(Array.isArray(saved))trials=saved.filter(t=>t&&names[t.mode]&&Array.isArray(t.notes)&&Array.isArray(t.heard)&&Number.isInteger(t.seed)&&[0,1].includes(t.guided))
-  }catch{}
+  trials=readTrials()
+  $('mode').replaceChildren()
   names.forEach((name,i)=>{if(name)$('mode').add(new Option(name,i))})
   change(0,1800)
+  document.querySelectorAll('main [inert]').forEach(node=>node.inert=false)
   play.disabled=false
   play.onclick=()=>{
     if(deck.run)deck.stop()
@@ -303,13 +355,13 @@ async function init(){
   note.oninput=()=>{
     if(!note.value.trim())mark=null
     else if(!mark)mark={time:Math.floor(deck.time),side:deck.side}
-    tick()
+    keepDraft();tick()
   }
   document.querySelector('form').onsubmit=e=>{
     e.preventDefault()
     if(!mark||!note.value.trim())return
     trial.notes.push({...mark,text:note.value.trim()})
-    mark=null;note.value='';tick()
+    mark=null;note.value='';keepDraft();tick()
     save();notes();draw()
   }
   $('export').onclick=()=>{
@@ -322,7 +374,18 @@ async function init(){
   new ResizeObserver(draw).observe(canvas)
   window.addEventListener('pagehide',()=>deck.stop())
 }
-init().catch(e=>{
-  console.error(e)
-  $('status').textContent='Не удалось открыть данные. Обновите страницу.'
-})
+async function start(){
+  try{await init()}
+  catch(e){
+    console.error(e)
+    $('status').textContent='Данные недоступны'
+    $('retry').hidden=false
+  }
+}
+clearTimeout(labBoot)
+if(typeof groups==='undefined'||typeof extended==='undefined'||typeof loadFocus!=='function'){
+  labLoadError()
+}else{
+  $('retry').onclick=start
+  start()
+}

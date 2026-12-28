@@ -5,24 +5,24 @@
 <meta name="theme-color" content="#000">
 <title>Sona · Лаборатория звука</title>
 <link rel="icon" href="../design/sona.svg">
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
 <body>
 <header><div><b>SONA</b><span>Лаборатория звука</span></div><a href="../design/">Вернуться в плеер</a></header>
 <main>
-<div class="head row"><label><select id="mode" aria-label="Режим"></select></label>
+<div class="head row" inert><label><select id="mode" aria-label="Режим"></select></label>
 <div id="duration" class="switch" role="group" aria-label="Длительность">
 <button value="1800">30 мин</button><button value="7200">2 ч</button><button value="14400">4 ч</button><button value="28800">8 ч</button>
 </div></div>
 <section id="sound">
-<div class="row graphHead">
+<div class="row graphHead" inert>
 <div id="charts"><button value="map">Сеанс</button><button value="level">Громкость</button><button value="bands">Частоты</button><button value="density">Плотность</button></div>
 <output id="measure" aria-live="off"></output></div>
-<div id="timeline">
+<div id="timeline" inert>
 <canvas aria-hidden="true"></canvas><i id="needle"></i>
 <input type="range" id="seek" min="0" step="1" value="0" aria-label="Позиция в сеансе">
 <output id="hover" aria-hidden="true" hidden></output></div>
-<div class="row times"><time id="position">00:00:00</time><span id="status" role="status">Подготовка графиков…</span><time id="length"></time></div>
-<div class="controls">
+<div class="row times"><time id="position">00:00:00</time><div><span id="status" role="status">Подготовка графиков…</span><button id="retry" hidden>Повторить</button></div><time id="length"></time></div>
+<div class="controls" inert>
 <div id="tracks" class="switch" role="group" aria-label="Вариант"><button value="0">A</button><button value="1">B</button></div>
 <div class="transport">
 <button id="back" aria-label="Назад на 15 секунд"><svg viewBox="0 0 32 32"><path d="M14 5A12 12 0 1 1 5 12M14 1 9 6l6 3"/><text x="10" y="21">15</text></svg></button>
@@ -31,16 +31,17 @@
 </div>
 <button id="jump">К различию <span>→</span></button>
 </div>
-<div class="row info"><p id="hint"></p>
+<div class="row info" inert><p id="hint"></p>
 <div class="volume"><button id="mute" aria-label="Выключить звук"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zM16 9q3 3 0 6M19 6q6 6 0 12"/></svg></button><input type="range" id="volume" min="0" max="100" value="45" aria-label="Громкость"></div></div>
 <div class="row accents" hidden><p>Самый заметный перепад за прослушанное время</p><button id="accent"></button></div>
 </section>
-<section class="row vote">
+<section class="row vote" inert>
 <div><h2 id="question">Какой вариант приятнее?</h2><p id="answer">Послушайте оба варианта перед выбором.</p></div>
 <div id="answers"><button disabled value="0">A</button><button disabled value="1">B</button><button disabled value="2">Не различаю</button></div>
 <button id="next" hidden>Новая пара</button></section>
-<section class="notes">
+<section class="notes" inert>
 <div class="row"><h2>Заметки <small id="count"></small></h2><button id="export">Скачать отчёт ↓</button></div>
+<p role="status" id="storageWarning" hidden>Хранилище недоступно. Скачайте отчёт до закрытия вкладки.</p>
 <form><time id="stamp">00:00 · A</time><input id="note" required maxlength="300" placeholder="Что вы услышали в этот момент?" aria-label="Текст заметки"><button>Добавить</button></form>
 <ul></ul>
 <div class="history" hidden><label for="past">История пар</label><select id="past"></select></div>
@@ -48,12 +49,23 @@
 <details><summary>Как устроено сравнение</summary>
 <p>Каждая пара сравнивает обычный и адаптивный план одного режима. Буквы назначаются случайно. Для новой пары проверяется до 12 общих начальных значений, пока планы не разойдутся. Начало может совпадать. «К различию» переносит к следующему месту, где звучат разные фрагменты. Обе версии идут по одним часам, при смене буквы позиция сохраняется.</p>
 <p>Карта сеанса показывает последовательность фрагментов и их относительную активность по данным анализа. Остальные графики измеряют текущий сигнал перед регулятором громкости. Плотность показывает, насколько равномерно распределена энергия по полосам спектра. У коротких записей длительность плана округлена до десятых секунды.</p>
-<p>У природы, цветных шумов и тонов нет двух разных планов. Заметки и ответы для остальных 14 режимов сохраняются в этом браузере. Отчёт JSON содержит все пары. У незавершённых пар версии скрыты. Предпочтение на слух не измеряет способность сосредоточиться или качество сна.</p></details>
+<p>У природы, цветных шумов и тонов нет двух разных планов. Заметки и ответы для остальных 14 режимов сохраняются в этом браузере. Черновики заметок остаются в этой вкладке до её закрытия. В отчёт JSON входят все пары и только добавленные заметки. У незавершённых пар версии скрыты. Предпочтение на слух не измеряет способность сосредоточиться или качество сна.</p></details>
 </main>
-<script>let ctx;globalThis.sonaStudioRoot='../studio/'</script>
-<script src="../studio/library.js"></script>
-<script src="../studio/long/data/catalog.js"></script>
-<script src="../studio/deep.js?v=93"></script>
-<script src="../studio/owner.js"></script>
-<script type="module" src="lab.mjs?v=3"></script>
+<script>
+let ctx
+globalThis.sonaStudioRoot='../studio/'
+// The module cannot offer a retry if it or one of its dependencies never loads.
+function labLoadError(){
+  document.getElementById('status').textContent='Не удалось открыть лабораторию'
+  const retry=document.getElementById('retry')
+  retry.hidden=false
+  retry.onclick=()=>location.reload()
+}
+const labBoot=setTimeout(labLoadError,25000)
+</script>
+<script onerror="labLoadError()" src="../studio/library.js"></script>
+<script onerror="labLoadError()" src="../studio/long/data/catalog.js"></script>
+<script onerror="labLoadError()" src="../studio/deep.js?v=93"></script>
+<script onerror="labLoadError()" src="../studio/owner.js"></script>
+<script type="module" onerror="labLoadError()" src="lab.mjs?v=4"></script>
 </body></html>
