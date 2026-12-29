@@ -3,7 +3,10 @@
  if(!window.caches||!crypto.subtle)return
  const base=new URL('./',document.querySelector('link[rel=manifest]').href).href
  const name='sona-media:'+base
- const desktop=!window.chrome?.webview&&/^Win/i.test(navigator.userAgentData?.platform||navigator.platform)
+ const platform=navigator.userAgentData?.platform||navigator.platform
+ const mac=/^Mac/i.test(platform)&&!(navigator.maxTouchPoints>1)
+ const native=window.__sonaDesktop||window.chrome?.webview||window.webkit?.messageHandlers?.sona
+ const desktop=!native&&(mac||/^Win/i.test(platform))
  const toggle=document.createElement('button')
  toggle.id='saveSounds'
  toggle.setAttribute('aria-label',desktop?'Скачать Sona и звуки для офлайн-прослушивания':'Звуки без интернета')
@@ -20,7 +23,7 @@
   if(window.sonaSaved!==full){window.sonaSaved=full;room.connection()}
   toggle.dataset.state=full?'saved':running?'busy':done?'partial':''
   if(!panel?.isConnected)return
-  const link=panel.querySelector('.getWindows')
+  const link=panel.querySelector('.getApp')
   if(link)link.hidden=confirm||!navigator.onLine
   const ratio=total?done/total:0
   const find=s=>panel.querySelector(s)
@@ -56,11 +59,17 @@
   panel.innerHTML='<div class="soundBars" role="progressbar" aria-label="Звуки на устройстве"><svg viewBox="0 0 291 80"><defs><g id="fileWave">'+bars+'</g><clipPath id="fileReveal"><rect width="291" height="80"/></clipPath></defs><use href="#fileWave" fill="#626262"/><use href="#fileWave" fill="white" clip-path="url(#fileReveal)"/></svg></div><h3 role="status"></h3><p></p><div class="soundBytes"></div><button class="primary"></button><button class="removeSounds" hidden></button>'
   if(desktop){
    const link=document.createElement('a')
-   link.className='getWindows'
-   link.href='https://github.com/maxbzd/Sona/releases/latest/download/SonaSetup.exe'
+   link.className=mac?'getApp getMac':'getApp getWindows'
+   link.href='https://github.com/maxbzd/Sona/releases/latest/download/'+(mac?'Sona-macOS.dmg':'SonaSetup.exe')
    link.target='_blank'
    link.rel='noopener noreferrer'
-   link.innerHTML='<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M2 2h9v9H2zm11 0h9v9h-9zM2 13h9v9H2zm11 0h9v9h-9z"/></svg><span>Скачать Sona для Windows<small>Windows 10 / 11 · x64 · EXE · ≈ 2,3 МБ</small></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19h14M12 3v11m-5-5 5 5 5-5"/></svg>'
+   const icon=mac?
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="1.6"/><path d="M3 17 1 19q0 1 2 1h18q2 0 2-1l-2-2"/></svg>':
+    '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M2 2h9v9H2zm11 0h9v9h-9zM2 13h9v9H2zm11 0h9v9h-9z"/></svg>'
+   const info=mac?
+    'Скачать Sona для Mac<small>macOS 13+ · DMG · ≈ 1,6 МБ<br>Apple Silicon и Intel</small>':
+    'Скачать Sona для Windows<small>Windows 10 / 11 · x64 · EXE · ≈ 2,8 МБ</small>'
+   link.innerHTML=icon+'<span>'+info+'</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19h14M12 3v11m-5-5 5 5 5-5"/></svg>'
    panel.append(link)
   }
   content.append(panel)

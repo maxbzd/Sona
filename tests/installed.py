@@ -12,7 +12,15 @@ assert (site / 'sw.js').is_file(), 'Pass a directory created by tools/build_page
 assert site.name == 'Sona', 'Use the public Sona/ prefix for this test'
 
 
+window_requests = []
+
+
 class Handler(SimpleHTTPRequestHandler):
+    def do_GET(self):
+        if self.headers.get("X-Sona-Window") == "1" and self.path == "/Sona/":
+            window_requests.append(self.path)
+        super().do_GET()
+
     def log_message(self, *args):
         pass
 
@@ -68,6 +76,52 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(Handler, directory=site.paren
         page.click('#saveSounds')
         assert not page.locator('.getWindows').count()
         print('Windows download, offline visibility and desktop shell exclusion passed')
+        page.close()
+        page = context.new_page()
+        page.on('pageerror',lambda error:errors.append(str(error)))
+        page.add_init_script("""
+            Object.defineProperty(navigator,'userAgentData',{value:undefined})
+            Object.defineProperty(navigator,'platform',{value:'MacIntel'})
+        """)
+        page.goto(base)
+        page.wait_for_selector('#launch', state='detached')
+        page.click('#saveSounds')
+        setup=page.locator('.getMac')
+        assert not page.locator('.getWindows').count()
+        assert setup.is_visible() and setup.get_attribute('href') == 'https://github.com/maxbzd/Sona/releases/latest/download/Sona-macOS.dmg'
+        for width,height in [(340,288),(920,515),(3840,2160)]:
+            page.set_viewport_size(dict(width=width,height=height))
+            page.wait_for_timeout(200)
+            area=setup.bounding_box()
+            assert 0<=area['x'] and area['x']+area['width']<=width,area
+            assert 0<=area['y'] and area['y']+area['height']<=height,area
+        page.set_viewport_size(dict(width=1440,height=900))
+        context.set_offline(True)
+        setup.wait_for(state='hidden')
+        context.set_offline(False)
+        setup.wait_for(state='visible')
+        page.keyboard.press('Escape')
+        page.add_init_script("Object.defineProperty(navigator,'maxTouchPoints',{value:5})")
+        page.reload()
+        page.wait_for_selector('#launch',state='detached')
+        page.click('#saveSounds')
+        assert not page.locator('.getApp').count(), 'iPads should not see a DMG link'
+        page.close()
+        # The embedded player and subsequent desktop navigations use the
+        # exact same scope. The installed shell must not wait on a GET.
+        page = context.new_page()
+        page.on('pageerror',lambda error:errors.append(str(error)))
+        page.add_init_script("""
+            Object.defineProperty(navigator, 'userAgentData', {value:{platform:'macOS'}})
+            window.__sonaDesktop='macos'
+        """)
+        page.set_extra_http_headers({'X-Sona-Window':'1'})
+        response=page.goto(base)
+        assert response.from_service_worker and not window_requests,window_requests
+        page.wait_for_selector('#launch',state='detached')
+        page.click('#saveSounds')
+        assert not page.locator('.getApp').count()
+        print('Universal DMG, offline visibility, iPad exclusion and local desktop launch passed')
         # Close the online document. No in-memory player state can help offline.
         page.close()
         context.set_offline(True)
