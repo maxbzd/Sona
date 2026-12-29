@@ -98,13 +98,47 @@ foreach ($step in 'cancel','setup','upgrade') {
 # Exercise Open on the real release exe, without playing a recording.
 $exe=(Get-Item "$place/Sona.exe").FullName
 $player=$null
+$firstWindow=$null
+$firstInk=$null
+$frames=0
 while ($timer.Elapsed.TotalSeconds -lt 36) {
-  $player=Get-Process Sona -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe } | Select-Object -First 1
-  if ($player -and $player.MainWindowHandle -and $player.MainWindowTitle -like 'Sona · *') { break }
-  Start-Sleep -Milliseconds 100
+  if (!$player) { $player=Get-Process Sona -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe } | Select-Object -First 1 }
+  if ($player) {
+    $player.Refresh()
+    $window=$player.MainWindowHandle
+    if ($window -and [SonaWizard]::IsWindowVisible($window)) {
+      if ($null -eq $firstWindow) { $firstWindow=$timer.ElapsedMilliseconds }
+      # Only sample the centre of this job's installed app. Check the first
+      # visible stroke as well as creation of the native window.
+      if (($null -eq $firstInk) -or ($timer.ElapsedMilliseconds -lt ($firstInk+930))) {
+        $r=[SonaWizard]::Bounds($window)
+        if ($r[2]-$r[0] -ge 300 -and $r[3]-$r[1] -ge 180) {
+          $stamp=$timer.ElapsedMilliseconds
+          $bitmap=[Drawing.Bitmap]::new(286,176)
+          $graphics=[Drawing.Graphics]::FromImage($bitmap)
+          try {
+            $graphics.CopyFromScreen([int](($r[0]+$r[2])/2)-143,[int](($r[1]+$r[3])/2)-88,0,0,$bitmap.Size)
+            if ($null -eq $firstInk) {
+              for ($y=52; $y -lt 140 -and $null -eq $firstInk; $y+=2) {
+                for ($x=65; $x -lt 220; $x+=2) {
+                  if ($bitmap.GetPixel($x,$y).R -gt 50) { $firstInk=$stamp; break }
+                }
+              }
+            }
+            if ($null -ne $firstInk) {
+              $bitmap.Save("$photos/open-$('{0:d5}' -f $stamp).png",[Drawing.Imaging.ImageFormat]::Png)
+              $frames++
+            }
+          } finally { $graphics.Dispose(); $bitmap.Dispose() }
+        }
+      }
+      if ($player.MainWindowTitle -like 'Sona · *') { break }
+    }
+  }
+  Start-Sleep -Milliseconds 36
 }
 if (!$player -or $player.MainWindowTitle -notlike 'Sona · *') { throw 'Open did not reach the installed player' }
-Write-Output "::notice::Open to mode title on a fresh system in $($timer.ElapsedMilliseconds) ms"
+Write-Output "::notice::Cold open on fresh system. Window by $firstWindow ms, first ink by $firstInk ms, title by $($timer.ElapsedMilliseconds) ms. Captured $frames poses."
 $again=Start-Process -PassThru -FilePath "$pwd/dist/SonaSetup.exe" -ArgumentList '/LANG=ru','/NORESTART'
 $p=Wait-Panel 'Sona уже открыта'
 Start-Sleep -Milliseconds 230

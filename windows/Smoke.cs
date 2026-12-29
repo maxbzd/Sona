@@ -148,6 +148,7 @@ namespace Sona {
                 WindowState=FormWindowState.Minimized;
                 await Until(()=>browser.CoreWebView2.IsSuspended,"automatic suspend");
                 await Task.Delay(1500);
+                if(idle.Enabled || suspendedPending)throw new Exception("Polling a suspended WebView");
                 stats+=await Usage("tray suspended");
                 play.PerformClick();
                 await Until(()=>active,"wake from tray");
