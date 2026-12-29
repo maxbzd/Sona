@@ -1,7 +1,7 @@
 // Fixed commands on the top-level Sona player. No filesystem or execution bridge.
 (()=>{
   if (window.top!==window || location.origin!=='https://maxbzd.github.io' ||
-      location.pathname!=='/Sona/' || !window.chrome?.webview) return
+      location.pathname!=='/Sona/' || !window.chrome?.webview || !window.sonaStage?.left) return false
   const host=window.chrome.webview
   const id=name=>document.getElementById(name)
   const style=document.createElement('style')
@@ -11,7 +11,17 @@
     html[data-mini] header,html[data-mini] footer,html[data-mini] .tools,html[data-mini] .volume,html[data-mini] .transport{opacity:1!important;pointer-events:auto!important;transform:none!important;visibility:visible!important}
     html[data-mini] header{position:fixed!important;inset:5px 8px auto 16px!important;display:flex!important;align-items:center!important;gap:8px!important;z-index:4;isolation:isolate}
     html[data-mini] header:before{content:"";position:absolute;z-index:-1;inset:-5px -8px -10px -16px;background:linear-gradient(#000c,#0009 55%,transparent);pointer-events:none}
-    #miniCaption,#miniPin{display:none}
+    #miniCaption,#miniPin,#miniReturn{display:none}
+    html[data-mini] #miniCaption{padding:0;height:42px;border-radius:6px;opacity:1;color:white}
+    #miniCaption:disabled{cursor:default}
+    #miniCaption:enabled span+span:after{content:"";display:inline-block;vertical-align:3px;margin-left:8px;width:5px;height:5px;rotate:45deg;border:solid currentColor;border-width:0 1px 1px 0}
+    html[data-mini] #miniCaption:enabled:is(:hover,:focus-visible) span+span{color:white}
+    html[data-mini] .complete #miniReturn{display:grid;place-items:center;color:#ccc;border-radius:50%}
+    html[data-mini] .complete #miniReturn:hover{color:white;background:#ffffff12}
+    html[data-mini] #miniReturn svg{width:20px;height:20px;transition:translate .18s}
+    html[data-mini] #miniReturn:active svg{translate:-2px 0}
+    html[data-mini] :is(#problem,#toast){inset:55px auto auto 50%!important;transform:translateX(-50%)!important;max-width:calc(100% - 28px);font-size:12px;line-height:1.4;white-space:normal;text-align:center;padding:6px 12px;gap:8px}
+    html[data-mini] :is(#problem,#toast) button{white-space:nowrap}
     html[data-mini] #miniCaption{display:block;flex:1;min-width:0;text-align:left;font:550 14px/1.4 Manrope,sans-serif;letter-spacing:-.02em}
     #miniCaption span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
     #miniCaption span+span{font-size:12px;font-weight:450;color:#bbb;font-variant-numeric:tabular-nums;letter-spacing:0;margin-top:2px}
@@ -31,7 +41,7 @@
     html[data-mini] #volumePct{display:block;position:absolute;bottom:160px;right:0!important;translate:0;width:42px;text-align:center;background:#000b;border-radius:8px;line-height:20px}
     html[data-mini] .transport{z-index:4}
     html[data-mini] .transport button:not(#play){width:42px}
-    @media(prefers-reduced-motion:reduce){html[data-mini] :is(#miniPin svg,#vol){transition:none}}
+    @media(prefers-reduced-motion:reduce){html[data-mini] :is(#miniPin svg,#miniReturn svg,#vol){transition:none}}
     html[data-mini] footer{position:fixed!important;inset:auto 0 10px!important;width:100%!important;padding:0!important;display:flex!important;justify-content:center!important}
     html[data-mini] .transport{display:flex!important;gap:10px!important;position:static!important}
     html[data-mini] #play{width:44px!important;height:44px!important}
@@ -40,8 +50,19 @@
   document.head.append(style)
   // Mirror the player's text, including the frozen time on pause. Never run
   // a second timer or keep refreshing the hidden compact view.
-  const caption=document.createElement('div'),title=document.createElement('span'),detail=document.createElement('span')
+  const caption=document.createElement('button'),title=document.createElement('span'),detail=document.createElement('span')
   caption.id='miniCaption'
+  caption.disabled=true
+  caption.onclick=()=>host.postMessage('details')
+  const leave=document.createElement('button')
+  leave.id='miniReturn'
+  leave.setAttribute('aria-label','К режимам')
+  leave.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m10 5-6 6 6 6M4 11h10a6 6 0 0 1 6 6v2"/></svg>'
+  leave.onclick=()=>{
+    id('backModes').click()
+    id('play').focus({preventScroll:true})
+  }
+  id('next').before(leave)
   caption.append(title,detail)
   document.querySelector('header').prepend(caption)
   const button=id('miniWindow'),compact=()=>document.documentElement.hasAttribute('data-mini')
@@ -70,6 +91,10 @@
       id('play').dataset.icon==='pause'?'Играет':'На паузе'
     if(title.textContent!==name)title.textContent=name
     if(detail.textContent!==status)detail.textContent=status
+    const disabled=id('progress').hidden
+    if(caption.disabled!==disabled)caption.disabled=disabled
+    const label=[name,status,!disabled&&(document.body.classList.contains('inSession')?'Управление сеансом':'Изменить таймер')].filter(Boolean).join(' · ')
+    if(caption.getAttribute('aria-label')!==label)caption.setAttribute('aria-label',label)
   }
   const changes=new MutationObserver(update)
   function showCompact(value){
@@ -111,6 +136,13 @@
         if(!id('restore').hidden)id('restore').click()
       }
       showCompact(data==='mini')
+    }else if(data==='details'){
+      // Respect unsaved edits in an already open editor.
+      if(compact()||document.querySelector('dialog[open]'))return
+      if(document.body.classList.contains('cinema'))id('restore').click()
+      resetIdle()
+      const progress=id('progress')
+      ;(progress.hidden?id('quickTimer'):progress).click()
     }else if(data==='pinned'||data==='unpinned'){
       pin.setAttribute('aria-pressed',String(data==='pinned'))
     }else if(['play','previousMode','followingMode','mute'].includes(data)){
@@ -139,11 +171,25 @@
     post('volume',mute.dataset.icon==='muted'?'muted':'audible')
     post('offline',id('saveSounds')?.dataset.state==='busy'?'busy':'idle')
     post('track','track:'+id('modeTitle').textContent.slice(0,43))
+    const bar=id('progress')
+    if(bar.hidden)post('clock','clock:none')
+    else if(document.body.classList.contains('complete'))post('clock','clock:done')
+    else{
+      // Sequence progress spans the whole plan. The time shown is for this step.
+      const left=window.sonaStage.left(),elapsed=window.sonaStage.elapsed()
+      const fraction=document.body.classList.contains('inSession')
+        ? parseFloat(bar.style.getPropertyValue('--position'))/100 : elapsed/(elapsed+left)
+      const progress=Math.max(0,Math.min(1000,Math.round(1000*fraction)||0))
+      post('clock','clock:'+Math.max(0,Math.ceil(left-1e-7))+':'+progress)
+    }
   }
   const observer=new MutationObserver(sync)
   observer.observe(id('play'),{attributes:true,attributeFilter:['data-icon','class']})
   observer.observe(mute,{attributes:true,attributeFilter:['data-icon']})
   observer.observe(id('modeTitle'),{childList:true,subtree:true,characterData:true})
+  observer.observe(id('remain'),{childList:true,subtree:true,characterData:true})
+  observer.observe(id('progress'),{attributes:true,attributeFilter:['hidden']})
   if(id('saveSounds'))observer.observe(id('saveSounds'),{attributes:true,attributeFilter:['data-state']})
   sync()
+  return true
 })()

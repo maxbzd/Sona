@@ -54,9 +54,7 @@ namespace Sona {
             play.Enabled=mute.Enabled=ready;
             compact.Enabled=ready&&!full;
             nextMode.Enabled=backMode.Enabled=ready&&!locked;
-            var label=ready && track.Length>0?"Sona · "+track+(active?"":" · Пауза"):"Sona";
-            if(Text!=label)Text=label;
-            if(tray.Text!=label)tray.Text=label;
+            DisplayClock();
         }
         bool Background => !Visible || WindowState==FormWindowState.Minimized;
         bool CanSleep => ready && Background && !active && !busy && !exiting;
@@ -101,6 +99,7 @@ namespace Sona {
         void OnCommand(string command) {
             switch(command) {
                 case "mini": SetMini(!mini);return;
+                case "details": OpenDetails();return;
                 case "pin":
                     if(!mini)return;
                     TopMost=pinned=!pinned;
@@ -109,12 +108,12 @@ namespace Sona {
                 case "locked": case "modes":locked=command=="locked";break;
                 case "playing": case "paused":
                     active=command=="playing";
-                    play.Text=active?"Пауза":"Слушать";
                     ScheduleSleep();
                     break;
                 case "muted": case "audible":mute.Text=command=="muted"?"Включить звук":"Выключить звук";return;
                 case "busy": case "idle":busy=command=="busy";ScheduleSleep();return;
                 default:
+                    if(ReadClock(command))break;
                     if(!command.StartsWith("track:",StringComparison.Ordinal) || command.Length>49)return;
                     track=command.Substring(6).Trim();
                     foreach(var ch in track)if(char.IsControl(ch)){track="";break;}

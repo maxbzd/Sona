@@ -51,6 +51,14 @@ namespace Sona {
                 await Until(()=>TopMost && mini,"compact view");
                 await Verify("document.documentElement.hasAttribute('data-mini') && document.querySelector('#play').offsetWidth>0");
                 await Verify("document.querySelector('#miniCaption').innerText.includes('25:00') && document.querySelector('#miniCaption').innerText.includes('528')");
+                await Until(()=>remaining==1500 && details.Text.Contains("25:00") && tray.Text.Contains("25:00"),"paused timer");
+                await browser.CoreWebView2.ExecuteScriptAsync("document.querySelector('#miniCaption').click()");
+                await Until(()=>!mini,"open timer in normal window");
+                await Verify("!!document.querySelector('dialog[open] .timeInput')");
+                await browser.CoreWebView2.ExecuteScriptAsync("document.querySelector('#close').click()");
+                await Verify("!document.querySelector('dialog[open]')");
+                SetMini(true);
+                await Verify("document.documentElement.hasAttribute('data-mini')");
                 await browser.CoreWebView2.ExecuteScriptAsync("document.querySelector('#miniPin').click()");
                 await Until(()=>!TopMost && !pinned,"unpin");
                 await Verify("document.querySelector('#miniPin').getAttribute('aria-pressed')==='false'");
@@ -70,6 +78,7 @@ namespace Sona {
                 play.PerformClick();
                 await Verify("playing && !loading && unit?.current?.hz===528");
                 await Verify("/24:[0-5][0-9]/.test(document.querySelector('#miniCaption').innerText)");
+                await Until(()=>remaining<1500 && remaining>1480 && progress>0,"live timer");
                 var stats=await Usage("mini");
                 Close();
                 await Until(()=>!Visible,"hide to tray");
@@ -87,6 +96,12 @@ namespace Sona {
                 play.PerformClick();
                 await Verify("!playing");
                 await Until(()=>!active,"paused tray");
+                var left=remaining;
+                details.PerformClick();
+                await Verify("!!document.querySelector('dialog[open] .timeInput')");
+                if(remaining!=left || remaining<=0)throw new Exception("Paused tray clock drift");
+                await browser.CoreWebView2.ExecuteScriptAsync("document.querySelector('#close').click();resetClock(0)");
+                await Until(()=>remaining<0 && details.Text=="Таймер","clear timer");
                 Close();
                 await Until(()=>!Visible,"pause inside tray");
                 await Until(()=>browser.CoreWebView2.IsSuspended,"tray idle");
@@ -103,7 +118,7 @@ namespace Sona {
                 await Verify("!document.hidden && playing");
                 play.PerformClick();
                 await Verify("!playing");
-                System.IO.File.WriteAllText(report,"PASS WebView2, local 528 Hz, mini, pin, volume, tray, restore, suspend, wake."+stats);
+                System.IO.File.WriteAllText(report,"PASS WebView2, local 528 Hz, mini, pin, volume, timer, tray, restore, suspend, wake."+stats);
             }catch(Exception ex){
                 System.IO.File.WriteAllText(report,ex.ToString());
             }finally{

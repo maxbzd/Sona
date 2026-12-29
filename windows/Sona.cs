@@ -37,7 +37,7 @@ namespace Sona {
         readonly WebView2 browser = new WebView2 { Dock = DockStyle.Fill, DefaultBackgroundColor = Color.Black, AllowExternalDrop = false };
         readonly NotifyIcon tray;
         readonly ToolStripMenuItem play, compact;
-        readonly ToolStripItem backMode, nextMode, mute;
+        readonly ToolStripItem backMode, nextMode, mute, details;
         bool exiting, mini, ready, tip, full;
         Rectangle previous, normal;
         FormWindowState was, beforeFull;
@@ -64,6 +64,7 @@ namespace Sona {
             menu.Items.Add(new ToolStripSeparator());
             play = new ToolStripMenuItem("Слушать",null,(_,e)=>Send("play"));
             menu.Items.Add(play);
+            details=menu.Items.Add("Таймер",null,(_,e)=>OpenDetails());
             backMode = menu.Items.Add("Предыдущий режим",null,(_,e)=>Send("previousMode"));
             nextMode = menu.Items.Add("Следующий режим",null,(_,e)=>Send("followingMode"));
             mute=menu.Items.Add("Выключить звук",null,(_,e)=>Send("mute"));
@@ -164,6 +165,7 @@ namespace Sona {
                 core.NavigationStarting+=(_,args)=>{
                     if(args.Uri!=Home){args.Cancel=true;return;}
                     ready=active=busy=locked=false;
+                    ResetClock();
                     idle.Stop();
                     UpdateTray();
                 };
@@ -212,7 +214,7 @@ namespace Sona {
             base.OnFormClosing(e);
         }
         protected override void Dispose(bool disposing) {
-            if(disposing) { disposingNow=true;idle.Dispose(); }
+            if(disposing) { disposingNow=true;idle.Dispose();ReleaseTaskbar(); }
             if(disposing && tray!=null){tray.Visible=false;tray.ContextMenuStrip?.Dispose();tray.Dispose();}
             base.Dispose(disposing);
         }
