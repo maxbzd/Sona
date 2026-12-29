@@ -89,7 +89,8 @@ foreach ($step in 'cancel','setup','upgrade') {
   Save-View $p "$step-done"
   Press-Button $p 303
   if (!$app.WaitForExit(15000) -or $app.ExitCode -ne 0) { throw "$step did not finish" }
-  if (!(Test-Path "$place/Sona.exe") -or !(Test-Path $link)) { throw "$step missed program or shortcut" }
+  if (!(Test-Path "$place/Sona.exe")) { throw "$step missed program" }
+  if (!(Test-Path $link)) { throw "$step missed desktop shortcut" }
   if (Get-Process Sona -ErrorAction SilentlyContinue) { throw 'Close unexpectedly launched the player' }
 }
 $app=Start-Process -PassThru -FilePath "$place/unins000.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART'

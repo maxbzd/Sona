@@ -237,6 +237,9 @@ LRESULT CALLBACK procedure(HWND h,UINT msg,WPARAM w,LPARAM l){
             SendMessageW(GetParent(h),WM_NCLBUTTONDOWN,HTCAPTION,GetMessagePos());
             return 0;
         case WM_TIMER:
+            // A Restart Manager prompt or error gets the standard wizard.
+            // Never flash that page for an ordinary fast in-use check.
+            if(w==2){KillTimer(h,2);ShowWindow(h,SW_HIDE);return 0;}
             if(w==1 && IsWindowVisible(h) && !IsIconic(GetParent(h))){
                 RECT r={0,px(53),px(W),px(222)};
                 InvalidateRect(h,&r,FALSE);
@@ -328,7 +331,8 @@ API OpenScene(HWND owner,HWND next,HWND back,int russian,int updating,int shortc
 }
 API PageScene(int number) {
     if(!surface)return 0;
-    if(number<0){ShowWindow(surface,SW_HIDE);return 1;}
+    KillTimer(surface,2);
+    if(number==-2){SetTimer(surface,2,450,nullptr);return 1;}
     page=static_cast<Page>(number);
     SetWindowPos(surface,HWND_TOP,0,0,0,0,SWP_NOACTIVATE|SWP_NOMOVE|SWP_NOSIZE|SWP_SHOWWINDOW);
     labels();

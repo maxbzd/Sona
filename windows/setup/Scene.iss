@@ -65,13 +65,17 @@ begin
   Result := Visual and (PageID = wpSelectTasks);
 end;
 
+function DesktopSelected: Boolean;
+begin
+  if Visual then Result := DesktopChoice else Result := WizardIsTaskSelected('desktopicon');
+end;
+
 function NextButtonClick(PageID: Integer): Boolean;
 begin
   Result := True;
   if not Visual then Exit;
   if PageID = wpWelcome then begin
     DesktopChoice := (ReadScene and 1) <> 0;
-    if DesktopChoice then WizardSelectTasks('desktopicon') else WizardSelectTasks('!desktopicon');
     PageScene(1);
   end;
   if (PageID = wpFinished) and (WizardForm.RunList.Items.Count > 0) then
@@ -87,7 +91,7 @@ begin
     wpFinished: begin
       if WizardForm.YesRadio.Visible then RestoreWizard else PageScene(2);
     end;
-    wpPreparing: PageScene(-1);
+    wpPreparing: PageScene(-2);
     else RestoreWizard;
   end;
 end;

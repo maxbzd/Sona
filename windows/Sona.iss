@@ -43,7 +43,7 @@ Source: "bin\SonaScene.dll"; Flags: dontcopy
 Source: "portable\*"; DestDir: "{app}"; Flags: ignoreversion
 [Icons]
 Name: "{userprograms}\Sona"; Filename: "{app}\Sona.exe"; AppUserModelID: "Sona.Player"
-Name: "{userdesktop}\Sona"; Filename: "{app}\Sona.exe"; Tasks: desktopicon; AppUserModelID: "Sona.Player"
+Name: "{userdesktop}\Sona"; Filename: "{app}\Sona.exe"; Check: DesktopSelected; AppUserModelID: "Sona.Player"
 [Run]
 Filename: "{app}\Sona.exe"; Description: "{cm:LaunchProgram,Sona}"; Flags: nowait postinstall skipifsilent
 #include "setup\Scene.iss"
