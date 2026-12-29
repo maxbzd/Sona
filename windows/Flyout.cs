@@ -19,7 +19,7 @@ namespace Sona {
                 AutoSize=false,ShowImageMargin=false,ShowCheckMargin=false,
                 Padding=Padding.Empty,Margin=Padding.Empty,BackColor=card.BackColor,
                 Renderer=new ToolStripProfessionalRenderer(new MenuColors()){RoundedEdges=false},
-                Size=card.Size,AccessibleName="Управление Sona"
+                Size=new Size(card.Width,card.Height+1),AccessibleName="Управление Sona"
             };
             var host=new ToolStripControlHost(card){
                 Margin=Padding.Empty,Padding=Padding.Empty,AutoSize=false,Size=card.Size
@@ -27,7 +27,9 @@ namespace Sona {
             popup.Items.Add(host);
             popup.Opening+=(_,e)=>{
                 card.Sync();
-                popup.Size=card.Size;
+                // Contains(x, Bottom) is exclusive in the Framework menu
+                // layout. The last coordinate must lie inside the menu.
+                popup.Size=new Size(card.Width,card.Height+1);
                 // Keep all corners black even without Windows 11 DWM rounding.
                 using(var shape=Ink.Rounded(new RectangleF(0,0,card.Width,card.Height),Px(18))){
                     var old=popup.Region;

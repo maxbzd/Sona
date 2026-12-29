@@ -48,8 +48,10 @@ namespace Sona {
                 if(opening!=null)Snap(this,"opening");
                 await Until(()=>ready && opening==null,"WebView2 and first paint");
                 string startInfo=$" Visible {cold.ElapsedMilliseconds} ms.";
+                Exception frameFailure=null;
+                try { await CheckFrame(); }catch(Exception error){frameFailure=error;}
                 await CheckFlyout("tray",true);
-                await CheckFrame();
+                if(frameFailure!=null)throw frameFailure;
                 await Verify("!document.querySelector('#launch') && typeof selectMode==='function'");
                 await browser.CoreWebView2.ExecuteScriptAsync("selectMode(33,false)");
                 await Verify("mainIndex()===33 && !playing");
