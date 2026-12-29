@@ -96,10 +96,13 @@ namespace Sona {
                 play.PerformClick();
                 await Verify("!playing");
                 await Until(()=>!active,"paused tray");
-                var left=remaining;
+                var left=int.Parse(await browser.CoreWebView2.ExecuteScriptAsync("Math.ceil(room.left()-1e-7)"));
+                if(remaining!=left || left<=0)throw new Exception($"Paused tray clock {remaining}, player {left}");
                 details.PerformClick();
                 await Verify("!!document.querySelector('dialog[open] .timeInput')");
-                if(remaining!=left || remaining<=0)throw new Exception("Paused tray clock drift");
+                await Task.Delay(1100);
+                await Verify("!playing && Math.ceil(room.left()-1e-7)==="+left);
+                if(remaining!=left)throw new Exception($"Paused tray clock changed from {left} to {remaining}");
                 await browser.CoreWebView2.ExecuteScriptAsync("document.querySelector('#close').click();resetClock(0)");
                 await Until(()=>remaining<0 && details.Text=="Таймер","clear timer");
                 Close();
@@ -118,7 +121,15 @@ namespace Sona {
                 await Verify("!document.hidden && playing");
                 play.PerformClick();
                 await Verify("!playing");
-                System.IO.File.WriteAllText(report,"PASS WebView2, local 528 Hz, mini, pin, volume, timer, tray, restore, suspend, wake."+stats);
+                // Exercise retry without interrupting connectivity on the runner.
+                foreach(bool replace in new[]{false,true}) {
+                    ShowRecovery(Unavailable,replace);
+                    if(ready || !retry.Visible || play.Enabled || browser.Visible)throw new Exception("Broken recovery UI");
+                    retry.PerformClick();
+                    await Until(()=>ready && recovery==null,"reconnect");
+                    await Verify("!!window.sonaStage && !playing && document.querySelectorAll('#miniCaption').length===1");
+                }
+                System.IO.File.WriteAllText(report,"PASS WebView2, recovery, local 528 Hz, mini, pin, volume, timer, tray, restore, suspend, wake."+stats);
             }catch(Exception ex){
                 System.IO.File.WriteAllText(report,ex.ToString());
             }finally{

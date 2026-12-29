@@ -34,7 +34,7 @@ namespace Sona {
 
     sealed partial class Player : Form {
         const string Home = "https://maxbzd.github.io/Sona/";
-        readonly WebView2 browser = new WebView2 { Dock = DockStyle.Fill, DefaultBackgroundColor = Color.Black, AllowExternalDrop = false };
+        WebView2 browser=NewBrowser();
         readonly NotifyIcon tray;
         readonly ToolStripMenuItem play, compact;
         readonly ToolStripItem backMode, nextMode, mute, details;
@@ -140,17 +140,25 @@ namespace Sona {
             }
         }
         void Send(string command) {
-            if(!ready || browser.CoreWebView2.Source!=Home)return;
-            Wake();
-            browser.CoreWebView2.PostWebMessageAsString(command);
-            ScheduleSleep();
+            if(!ready || disposingNow)return;
+            try {
+                var core=browser.CoreWebView2;
+                if(core==null || core.Source!=Home)return;
+                Wake();
+                core.PostWebMessageAsString(command);
+                ScheduleSleep();
+            } catch(COMException) { ShowRecovery(Stopped,true); }
+              catch(InvalidOperationException) { ShowRecovery(Stopped,true); }
         }
         async void Initialize(object sender,EventArgs e) {
+            var view=browser;
+            bool Obsolete()=>disposingNow || IsDisposed || view!=browser;
             try {
                 var folder=Path.Combine(DataFolder,"Profile");
                 var env=await CoreWebView2Environment.CreateAsync(null,folder);
-                await browser.EnsureCoreWebView2Async(env);
-                if(IsDisposed)return;
+                if(Obsolete())return;
+                await view.EnsureCoreWebView2Async(env);
+                if(Obsolete())return;
                 var core=browser.CoreWebView2;
                 core.Settings.AreDefaultContextMenusEnabled=false;
                 core.Settings.AreDevToolsEnabled=false;
@@ -163,43 +171,47 @@ namespace Sona {
                 core.PermissionRequested+=(_,args)=>args.State=CoreWebView2PermissionState.Deny;
                 core.DownloadStarting+=(_,args)=>args.Cancel=true;
                 core.NavigationStarting+=(_,args)=>{
-                    if(args.Uri!=Home){args.Cancel=true;return;}
-                    ready=active=busy=locked=false;
-                    ResetClock();
-                    idle.Stop();
-                    UpdateTray();
+                    if(Obsolete() || args.Uri!=Home){args.Cancel=true;return;}
+                    navigation=args.NavigationId;
+                    ResetPage();
                 };
                 core.NavigationCompleted+=async (_,args)=>{
-                    if(IsDisposed)return;
-                    if(!args.IsSuccess){
-                        if(MessageBox.Show(this,"Проверьте подключение. Для первого запуска Sona нужен интернет.",
-                            "Sona",MessageBoxButtons.RetryCancel)==DialogResult.Retry)core.Navigate(Home);
-                        else {exiting=true;Close();}
-                        return;
-                    }
-                    if(core.Source!=Home)return;
+                    var id=args.NavigationId;
+                    if(Obsolete() || id!=navigation)return;
+                    if(!args.IsSuccess) { ShowRecovery(Offline);return; }
+                    if(core.Source!=Home || args.HttpStatusCode>=400) { ShowRecovery(Unavailable);return; }
                     try {
+                        string script;
                         using(var reader=new StreamReader(Assembly.GetExecutingAssembly().GetManifestResourceStream("Sona.bridge.js")))
-                            await core.ExecuteScriptAsync(reader.ReadToEnd());
-                        if(IsDisposed)return;
+                            script=reader.ReadToEnd();
+                        var result=await core.ExecuteScriptAsync(script);
+                        if(Obsolete() || id!=navigation || recovery!=null)return;
+                        if(result!="true") { ShowRecovery(Unavailable);return; }
                         ready=true;
                         UpdateTray();
                         VisibilityChanged(this,EventArgs.Empty);
                         Send(mini?"mini":"normal");
                         if(mini)Send(pinned?"pinned":"unpinned");
-                    }catch(Exception ex){if(!IsDisposed)MessageBox.Show(this,ex.Message,"Sona");}
+                    }catch(Exception){if(!Obsolete() && id==navigation)ShowRecovery(Stopped,true);}
                 };
-                core.ContainsFullScreenElementChanged+=(_,args)=>FullScreen(core.ContainsFullScreenElement);
+                core.ProcessFailed+=(_,args)=>{
+                    if(Obsolete())return;
+                    var kind=args.ProcessFailedKind;
+                    bool replace=kind==CoreWebView2ProcessFailedKind.BrowserProcessExited;
+                    if(replace || kind==CoreWebView2ProcessFailedKind.RenderProcessExited)
+                        ShowRecovery(Stopped,replace);
+                };
+                core.ContainsFullScreenElementChanged+=(_,args)=>{
+                    if(!Obsolete() && ready)FullScreen(core.ContainsFullScreenElement);
+                };
                 core.WebMessageReceived+=(_,args)=>{
-                    if(args.Source!=Home || core.Source!=Home)return;
+                    if(Obsolete() || recovery!=null || args.Source!=Home || core.Source!=Home)return;
                     try { OnCommand(args.TryGetWebMessageAsString()); }
                     catch(ArgumentException) { }
                 };
                 core.Navigate(Home);
-            } catch(Exception error) {
-                if(IsDisposed)return;
-                MessageBox.Show(this,"Не удалось запустить плеер. Проверьте наличие Microsoft Edge WebView2 Runtime.\n\n"+error.Message,"Sona");
-                exiting=true;Close();
+            } catch(Exception) {
+                if(!Obsolete())ShowRecovery("Проверьте, что установлен Microsoft Edge WebView2 Runtime и доступна папка профиля.",true);
             }
         }
         protected override void OnFormClosing(FormClosingEventArgs e) {

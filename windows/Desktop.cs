@@ -59,10 +59,10 @@ namespace Sona {
         bool Background => !Visible || WindowState==FormWindowState.Minimized;
         bool CanSleep => ready && Background && !active && !busy && !exiting;
         void VisibilityChanged(object sender,EventArgs e) {
-            if(IsDisposed || disposingNow)return;
+            if(IsDisposed || disposingNow || recovery!=null)return;
             if(WindowState!=FormWindowState.Minimized)lastState=WindowState;
             if(!ready){if(!Background)browser.Show();return;}
-            if(!Background)Wake();
+            if(!Background && !browser.Visible)Wake();
             browser.Visible=!Background;
             ScheduleSleep();
         }

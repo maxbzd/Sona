@@ -167,10 +167,7 @@
   }
   const sync=()=>{
     const play=id('play')
-    post('audio',play.dataset.icon==='pause'||play.classList.contains('pending')?'playing':'paused')
-    post('volume',mute.dataset.icon==='muted'?'muted':'audible')
-    post('offline',id('saveSounds')?.dataset.state==='busy'?'busy':'idle')
-    post('track','track:'+id('modeTitle').textContent.slice(0,43))
+    // Post the frozen clock before announcing pause to the shell.
     const bar=id('progress')
     if(bar.hidden)post('clock','clock:none')
     else if(document.body.classList.contains('complete'))post('clock','clock:done')
@@ -182,6 +179,10 @@
       const progress=Math.max(0,Math.min(1000,Math.round(1000*fraction)||0))
       post('clock','clock:'+Math.max(0,Math.ceil(left-1e-7))+':'+progress)
     }
+    post('audio',play.dataset.icon==='pause'||play.classList.contains('pending')?'playing':'paused')
+    post('volume',mute.dataset.icon==='muted'?'muted':'audible')
+    post('offline',id('saveSounds')?.dataset.state==='busy'?'busy':'idle')
+    post('track','track:'+id('modeTitle').textContent.slice(0,43))
   }
   const observer=new MutationObserver(sync)
   observer.observe(id('play'),{attributes:true,attributeFilter:['data-icon','class']})

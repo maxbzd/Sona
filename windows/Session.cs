@@ -41,7 +41,7 @@ namespace Sona {
             var digits=time.ToString(remaining>=3600?@"h\:mm\:ss":@"m\:ss",CultureInfo.InvariantCulture);
             var suffix=completed?" · Завершено":active?"":" · Пауза";
             var name=ready && track.Length>0?"Sona · "+track:"Sona";
-            var label=name+suffix;
+            var label=ready?name+suffix:name;
             if(Text!=label)Text=label;
             // .NET Framework NotifyIcon allows at most 63 UTF-16 code units.
             if(remaining>=0)suffix+=" · "+digits;
