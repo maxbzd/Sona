@@ -11,7 +11,11 @@ permissions:
   contents: read
 jobs:
   build:
-    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-26, macos-15-intel]
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v6
@@ -43,12 +47,12 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v6
         with:
-          name: Sona-macOS-UI
+          name: Sona-macOS-UI-${{ matrix.runner }}
           path: macos/build/visual/
           if-no-files-found: ignore
           retention-days: 5
       - uses: actions/upload-artifact@v6
         with:
-          name: Sona-macOS-Universal
+          name: Sona-macOS-Universal-${{ matrix.runner }}
           path: dist/
           if-no-files-found: error

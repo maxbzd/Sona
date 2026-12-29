@@ -76,6 +76,8 @@ extension Sona {
             if let content = panel.contentView { try png(content,"quick") }
             act("hold")
             try verify(model.pinned && panel.isVisible,"widget")
+            try await pauseFor(320)
+            if let content = panel.contentView { try png(content,"widget") }
             window.performClose(nil)
             try await until("window close"){ !window.isVisible }
             let before = model.remaining ?? 0

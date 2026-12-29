@@ -88,6 +88,15 @@ private struct Tactile: ButtonStyle {
     }
 }
 
+private struct MoveTarget: NSViewRepresentable {
+    final class Grip: NSView {
+        override var mouseDownCanMoveWindow: Bool { true }
+        override func mouseDown(with event: NSEvent) { window?.performDrag(with: event) }
+    }
+    func makeNSView(context: Context) -> Grip { Grip(frame:.zero) }
+    func updateNSView(_ view: Grip, context: Context) {}
+}
+
 struct IslandView: View {
     @ObservedObject var model: Playback
     private func key(_ icon: String, _ description: String, _ action: String, primary: Bool = false, disabled: Bool = false) -> some View {
@@ -111,7 +120,34 @@ struct IslandView: View {
         .buttonStyle(Tactile())
         .disabled(disabled)
     }
-    var body: some View {
+    @ViewBuilder var body: some View {
+        if model.pinned {
+            HStack(spacing: 3) {
+                key(model.playing ? "pause.fill" : "play.fill",model.playing ? "Пауза" : "Слушать","play",primary:true,disabled:!model.ready)
+                VStack(alignment:.leading,spacing:3) {
+                    Text(model.title).font(.system(size:14,weight:.medium)).lineLimit(1)
+                    Text((model.clock.isEmpty ? "" : model.clock + "   ·   ") + model.status)
+                        .font(.system(size:12)).monospacedDigit().lineLimit(1)
+                        .foregroundStyle(.white.opacity(0.71))
+                    if model.remaining != nil {
+                        GeometryReader { proxy in
+                            Capsule().fill(.white.opacity(0.2)).overlay(alignment:.leading) {
+                                Capsule().fill(.white).frame(width:proxy.size.width * model.progress)
+                            }
+                        }.frame(height:2)
+                    }
+                }.frame(maxWidth:.infinity,alignment:.leading)
+                    .padding(.leading,8).padding(.trailing,4).overlay(MoveTarget())
+                key(model.muted ? "speaker.slash" : "speaker.wave.2",model.muted ? "Включить звук" : "Выключить звук","mute",disabled:!model.ready)
+                key("pin.fill","Открепить виджет","hold")
+            }.padding(.horizontal,10).frame(width:332,height:70)
+                .foregroundStyle(.white).background(Color(white:0.054))
+                .clipShape(RoundedRectangle(cornerRadius:24,style:.continuous))
+                .overlay(RoundedRectangle(cornerRadius:24,style:.continuous).strokeBorder(.white.opacity(0.15)))
+                .preferredColorScheme(.dark)
+        } else { expanded }
+    }
+    private var expanded: some View {
         VStack(spacing: 0) {
             HStack(spacing: 1) {
                 Image(nsImage: Identity.mark()).accessibilityHidden(true)
@@ -188,9 +224,10 @@ final class QuickPanel: NSPanel {
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
         let host = NSHostingView(rootView: IslandView(model: model))
         host.frame = NSRect(origin: .zero, size: size)
+        host.wantsLayer = true
         contentView = host
         title = "Управление Sona"
-        accessibilityLabel = "Управление Sona"
+        setAccessibilityLabel("Управление Sona")
     }
     func show(from item: NSStatusBarButton) {
         guard let anchor = item.window, let screen = anchor.screen ?? NSScreen.main else { return }
@@ -198,7 +235,7 @@ final class QuickPanel: NSPanel {
         let safe = screen.visibleFrame.insetBy(dx: 7, dy: 7)
         let x = min(max(target.midX-size.width/2,safe.minX),safe.maxX-size.width)
         let y = min(target.minY-6,safe.maxY)-size.height
-        setFrameOrigin(NSPoint(x: x, y: max(y,safe.minY)))
+        setFrame(NSRect(origin:NSPoint(x:x,y:max(y,safe.minY)),size:size),display:true)
         orderFrontRegardless()
         if Identity.motion, let layer = contentView?.layer {
             let slide = CABasicAnimation(keyPath: "transform.translation.y")
@@ -223,8 +260,13 @@ final class QuickPanel: NSPanel {
         }
     }
     func toggleHold() {
-        model.pinned.toggle()
-        if model.pinned { stopWatching() } else { dismiss() }
+        if model.pinned { dismiss();return }
+        stopWatching()
+        let area = screen?.visibleFrame ?? frame
+        let anchor = frame
+        model.pinned = true
+        let p = NSPoint(x: max(area.minX,min(anchor.midX-166,area.maxX-332)), y: max(area.minY,anchor.maxY-70))
+        setFrame(NSRect(origin:p,size:.init(width:332,height:70)),display:true)
     }
     func dismiss() {
         stopWatching()
