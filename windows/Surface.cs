@@ -37,6 +37,11 @@ namespace Sona {
             hot=value;
             Transition();
         }
+        public void Press(bool value) {
+            if(down==value)return;
+            down=value;
+            Transition();
+        }
         protected override void WndProc(ref Message m) {
             // Let the top-level HWND advertise the native maximise hit target.
             if(MaxTarget && m.Msg==0x84){m.Result=(IntPtr)(-1);return;}
@@ -63,14 +68,17 @@ namespace Sona {
         }
         protected override void OnMouseEnter(EventArgs e){base.OnMouseEnter(e);Hover(true);}
         protected override void OnMouseLeave(EventArgs e){base.OnMouseLeave(e);Hover(false);}
-        protected override void OnMouseDown(MouseEventArgs e){base.OnMouseDown(e);if(e.Button==MouseButtons.Left){down=true;Transition();}}
-        protected override void OnMouseUp(MouseEventArgs e){base.OnMouseUp(e);down=false;Transition();}
-        protected override void OnMouseCaptureChanged(EventArgs e) {base.OnMouseCaptureChanged(e);if(!Capture){down=false;Transition();}}
+        protected override void OnMouseDown(MouseEventArgs e){base.OnMouseDown(e);if(e.Button==MouseButtons.Left)Press(true);}
+        protected override void OnMouseUp(MouseEventArgs e){base.OnMouseUp(e);Press(false);}
+        protected override void OnMouseCaptureChanged(EventArgs e) {base.OnMouseCaptureChanged(e);if(!Capture)Press(false);}
         protected override void OnVisibleChanged(EventArgs e){
             if(!Visible){timer?.Stop();hot=down=false;level=target=0;}
             base.OnVisibleChanged(e);
         }
-        protected override void OnEnabledChanged(EventArgs e){base.OnEnabledChanged(e);Transition();Invalidate();}
+        protected override void OnEnabledChanged(EventArgs e){
+            if(!Enabled)hot=down=false;
+            base.OnEnabledChanged(e);Transition();Invalidate();
+        }
         protected override void OnPaint(PaintEventArgs e) {
             var g=e.Graphics;
             g.Clear(BackColor);
@@ -80,7 +88,7 @@ namespace Sona {
             if(DrawContent!=null){DrawContent(g,(float)level);return;}
             var diameter=Math.Min(Height-4*s,Width-4*s);
             if(Primary||level>0){
-                var c=Primary?Ink.Grey(252-(int)(level*38)):Ink.Grey(Math.Min(255,BackColor.R+(int)(42*level)));
+                var c=Primary?Ink.Grey(!Enabled?89:252-(int)(level*38)):Ink.Grey(Math.Min(255,BackColor.R+(int)(42*level)));
                 Ink.Fill(g,c,new RectangleF(cx-diameter/2,cy-diameter/2,diameter,diameter),diameter/2);
             }
             Ink.Symbol(g,Glyph,cx,cy,IconSize*s,Primary?Color.Black:!Enabled?Ink.Grey(92):Ink.Grey((int)(205+50*level)));

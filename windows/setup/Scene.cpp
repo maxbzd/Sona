@@ -131,14 +131,13 @@ const wchar_t* description(){
     return upgrade?tr(L"Ваши настройки и звуки останутся на месте.",L"Your settings and saved sounds will stay in place."):
         tr(L"Звуковые пространства для фокуса, отдыха и сна.",L"Soundscapes for focus, rest and sleep.");
 }
-void paint(Graphics& g) {
+void paint(Graphics& g,double t) {
     g.Clear(grey(0));
     g.ScaleTransform(s,s);
     g.SetSmoothingMode(SmoothingModeAntiAlias);
     g.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
     text(g,L"S  O  N  A",25,14,106,32,13,grey(244),true,StringAlignmentNear);
     text(g,version,109,14,136,32,12,grey(161),false,StringAlignmentNear);
-    double t=motion?(GetTickCount64()-started)/1000.:2.;
     emblem(g,t);
     text(g,heading(),0,222,W,47,29,grey(248),true);
     text(g,description(),10,271,W-20,32,15,grey(182));
@@ -147,7 +146,7 @@ void paint(Graphics& g) {
         pill(g,grey(237),130,363,284*progress/1000.f,3);
     } else {
         const wchar_t* tail=page==Finished?
-            tr(L"Для первого запуска нужен интернет",L"Connect to the internet for the first launch"):
+            tr(L"Для загрузки звуков нужен интернет",L"Go online to download sounds"):
             tr(L"Только для вашей учётной записи",L"Installs for your user account only");
         text(g,tail,10,411,W-20,24,12,grey(143));
     }
@@ -253,7 +252,7 @@ LRESULT CALLBACK procedure(HWND h,UINT msg,WPARAM w,LPARAM l){
                 Bitmap buffer(width,height,PixelFormat32bppPARGB);
                 Graphics frame(&buffer);
                 frame.TranslateTransform(float(-ps.rcPaint.left),float(-ps.rcPaint.top));
-                paint(frame);
+                paint(frame,motion?(GetTickCount64()-started)/1000.:2.);
                 Graphics output(target);
                 output.DrawImage(&buffer,int(ps.rcPaint.left),int(ps.rcPaint.top),width,height);
             }
@@ -268,8 +267,11 @@ LRESULT CALLBACK procedure(HWND h,UINT msg,WPARAM w,LPARAM l){
             }
             if(LOWORD(w)==Next){
                 if(page==Welcome && (waiting||running())){
-                    waiting=running();labels();
-                    if(waiting)return 0;
+                    waiting=running();
+                    labels();
+                    // A check is never consent to update. First return to the
+                    // welcome screen and let the user review the shortcut.
+                    return 0;
                 }
                 launch=page==Finished;
                 PostMessageW(proceed,BM_CLICK,0,0);

@@ -35,7 +35,8 @@ public static class SonaWizard {
 '@
 $place="$env:LOCALAPPDATA/Programs/Sona"
 $link=[Environment]::GetFolderPath('DesktopDirectory')+'\Sona.lnk'
-if ((Test-Path $place) -or (Test-Path $link)) { throw 'Unexpected pre-existing install on the CI runner' }
+if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Only run on a disposable GitHub-hosted VM' }
+if ((Test-Path $place) -or (Test-Path $link) -or (Get-Process Sona -ErrorAction SilentlyContinue)) { throw 'Unexpected pre-existing install on the CI runner' }
 $photos=New-Item -ItemType Directory 'wizard-check'
 function Save-View($panel,$name) {
   $r=[SonaWizard]::Bounds($panel)
@@ -87,14 +88,40 @@ foreach ($step in 'cancel','setup','upgrade') {
   $p=Wait-Panel $done
   Start-Sleep -Milliseconds 240
   Save-View $p "$step-done"
-  Press-Button $p 303
+  $timer=[Diagnostics.Stopwatch]::StartNew()
+  if ($upgrade) { Press-Button $p 301 } else { Press-Button $p 303 }
   if (!$app.WaitForExit(15000) -or $app.ExitCode -ne 0) { throw "$step did not finish" }
   if (!(Test-Path "$place/Sona.exe")) { throw "$step missed program" }
   if (!(Test-Path $link)) { throw "$step missed desktop shortcut" }
-  if (Get-Process Sona -ErrorAction SilentlyContinue) { throw 'Close unexpectedly launched the player' }
+  if (!$upgrade -and (Get-Process Sona -ErrorAction SilentlyContinue)) { throw 'Close unexpectedly launched the player' }
 }
+# Exercise Open on the real release exe, without playing a recording.
+$exe=(Get-Item "$place/Sona.exe").FullName
+$player=$null
+while ($timer.Elapsed.TotalSeconds -lt 36) {
+  $player=Get-Process Sona -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe } | Select-Object -First 1
+  if ($player -and $player.MainWindowHandle -and $player.MainWindowTitle -like 'Sona · *') { break }
+  Start-Sleep -Milliseconds 100
+}
+if (!$player -or $player.MainWindowTitle -notlike 'Sona · *') { throw 'Open did not reach the installed player' }
+Write-Output "::notice::Open to mode title on a fresh system in $($timer.ElapsedMilliseconds) ms"
+$again=Start-Process -PassThru -FilePath "$pwd/dist/SonaSetup.exe" -ArgumentList '/LANG=ru','/NORESTART'
+$p=Wait-Panel 'Sona уже открыта'
+Start-Sleep -Milliseconds 230
+Save-View $p 'in-use'
+Press-Button $p 301
+Start-Sleep -Milliseconds 450
+if ([SonaWizard]::Caption($p) -ne 'Sona уже открыта') { throw 'Update tried to replace a running app' }
+# Stop only the process just installed by this job on its disposable VM.
+if ($player.HasExited -or $player.Path -ne $exe) { throw 'Player changed under the setup test' }
+$player.Kill($true)
+if (!$player.WaitForExit(12000)) { throw 'Installed test player did not stop' }
+Press-Button $p 301
+$p=Wait-Panel 'Обновить Sona'
+Press-Button $p 303
+if (!$again.WaitForExit(12000)) { throw 'Could not leave update' }
 $app=Start-Process -PassThru -FilePath "$place/unins000.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART'
 if (!$app.WaitForExit(35000) -or $app.ExitCode -ne 0) { throw 'Uninstall failed' }
 Start-Sleep -Seconds 2
 if ((Test-Path "$place/Sona.exe") -or (Test-Path $link)) { throw 'Setup left app or shortcut behind' }
-Write-Output '::notice::Custom setup passed cancel, Russian installation, desktop shortcut, English upgrade, finish without auto-launch and uninstall.'
+Write-Output '::notice::Custom setup passed cancel, Russian installation, desktop shortcut, English upgrade, close and open on finish, running app protection and uninstall.'

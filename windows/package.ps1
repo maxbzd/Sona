@@ -54,6 +54,14 @@ $dev=Join-Path $vs 'Common7\Tools\VsDevCmd.bat'
 $build='call "'+$dev+'" -no_logo -arch=x86 -host_arch=x64 && cl /nologo /O2 /EHsc /MT /LD /utf-8 /std:c++17 /DUNICODE /D_UNICODE /Fo:bin\Scene.obj setup\Scene.cpp /link /OUT:bin\SonaScene.dll /IMPLIB:bin\Scene.lib User32.lib Gdi32.lib Gdiplus.lib Comctl32.lib'
 & cmd /d /c $build
 if ($LASTEXITCODE) { throw 'Setup graphics build failed' }
+if ($env:GITHUB_ACTIONS -eq 'true') {
+  $check='call "'+$dev+'" -no_logo -arch=x86 -host_arch=x64 && cl /nologo /O2 /EHsc /MT /utf-8 /std:c++17 /DUNICODE /D_UNICODE /Fo:bin\Frames.obj /Fe:bin\Frames.exe setup\Frames.cpp /link /IMPLIB:bin\Frames.lib User32.lib Gdi32.lib Gdiplus.lib Comctl32.lib'
+  & cmd /d /c $check
+  if ($LASTEXITCODE) { throw 'Setup animation check build failed' }
+  New-Item -ItemType Directory -Force bin/frames | Out-Null
+  & ./bin/Frames.exe
+  if ($LASTEXITCODE) { throw 'Setup animation check failed' }
+}
 & $compiler /Qp Sona.iss
 if ($LASTEXITCODE) { throw 'Installer build failed' }
 Compress-Archive -Path portable/* -DestinationPath ../dist/Sona-Portable-x64.zip -CompressionLevel Optimal

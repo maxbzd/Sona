@@ -10,7 +10,7 @@ namespace Sona {
         readonly bool customFrame=!SystemInformation.HighContrast;
         Surface badge, minimise, maximise, hideWindow, download, smallView, screenView, quiet;
         Font brandFace;
-        bool dialogOpen, quietView, hasDownloads, hotMax;
+        bool dialogOpen, quietView, hasDownloads, hotMax, maxPressed;
         bool framed => customFrame && !full;
         int Px(float n)=>(int)Math.Round(n*scale);
         int FrameHeight=>!framed?0:Px(mini?36:50);
@@ -167,10 +167,33 @@ namespace Sona {
                 }
             }
             if(m.Msg==NcLeave && hotMax){hotMax=false;maximise.Hover(false);}
+            // Windows still sees HTMAXBUTTON for Snap. Like a normal button,
+            // a drag away from the caption cancels the click on release.
             if(m.Msg==NcClick && m.WParam.ToInt32()==MaxButton) {
-                maximise.PerformClick();
+                maxPressed=true;
+                Capture=true;
+                maximise.Press(true);
                 m.Result=IntPtr.Zero;
                 return true;
+            }
+            if(maxPressed && (m.Msg==0x200 || m.Msg==0x202)) {
+                long pos=m.LParam.ToInt64();
+                bool inside=maximise.Bounds.Contains((short)pos,(short)(pos>>16));
+                hotMax=inside;
+                maximise.Hover(inside);
+                if(m.Msg==0x202) {
+                    maxPressed=false;
+                    maximise.Press(false);
+                    Capture=false;
+                    if(inside)maximise.PerformClick();
+                }else maximise.Press(inside);
+                m.Result=IntPtr.Zero;
+                return true;
+            }
+            if(maxPressed && (m.Msg==0x215 || m.Msg==0x1f)){
+                hotMax=maxPressed=false;
+                maximise.Hover(false);
+                maximise.Press(false);
             }
             return false;
         }

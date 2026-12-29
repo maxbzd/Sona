@@ -130,6 +130,15 @@
   const modal=()=>!!document.querySelector('dialog[open]')
   const toggle=()=>{if(!modal())host.postMessage('mini')}
   const desktop=mac||window.__sonaDesktop==='windows'
+  // Keep the first frame beneath the native cover until the handoff. Starting
+  // a fresh animation after the cover was removed showed the whole UI for
+  // one frame and then made it black again. macOS fades its own NSView.
+  let pendingReveal
+  if(!mac&&desktop&&!document.hidden&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+    pendingReveal=document.body.animate([{opacity:0},{opacity:1}],{duration:240,easing:'ease-out'})
+    pendingReveal.pause()
+    pendingReveal.currentTime=0
+  }
   if(desktop)id('full').onclick=()=>host.postMessage('fullscreen')
   document.addEventListener('click',e=>{
     if(e.target.closest('#miniWindow')){e.preventDefault();e.stopImmediatePropagation();toggle()}
@@ -148,8 +157,11 @@
   },true)
   sendToPage(({data})=>{
     if(data==='reveal'){
-      if(!document.hidden&&!matchMedia('(prefers-reduced-motion: reduce)').matches)
-        document.body.animate([{opacity:0},{opacity:1}],{duration:240,easing:'ease-out'})
+      if(pendingReveal){
+        if(document.hidden)pendingReveal.cancel()
+        else pendingReveal.play()
+        pendingReveal=null
+      }
       return
     }
     if(['framed','window','full'].includes(data)){

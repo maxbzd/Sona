@@ -6,7 +6,12 @@ using System.Windows.Forms;
 
 namespace Sona {
     sealed partial class Player {
+#if SONA_SMOKE
+        // Keep the fresh WebView2 profile independent of the installed-app test.
+        static readonly string DataFolder=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"SmokeData");
+#else
         static readonly string DataFolder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Sona");
+#endif
         static readonly string LayoutFile=Path.Combine(DataFolder,"window.txt");
         Rectangle compactBounds;
         FormWindowState lastState;

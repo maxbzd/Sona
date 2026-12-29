@@ -28,6 +28,7 @@ namespace Sona {
                 throw new Exception("Title bar geometry "+FrameHeight+" "+browser.Top);
             await Verify("document.documentElement.hasAttribute('data-frame') && !document.querySelector('.tools').offsetWidth");
             await Task.Delay(430);
+            await Verify("Number(getComputedStyle(document.body).opacity)===1");
             Snap(this,"window");
             int Hit(int x,int y){
                 var p=PointToScreen(new Point(x,y));
@@ -36,7 +37,14 @@ namespace Sona {
             if(Hit(Px(158),Px(18))!=2 || Hit(Px(158),Px(1))!=12 ||
                Hit(maximise.Left+Px(12),Px(18))!=9)throw new Exception("Title bar hit targets");
             var start=Bounds;
-            maximise.PerformClick();
+            void TryMaximise(int x,int y) {
+                SendMessage(Handle,NcClick,(IntPtr)MaxButton,IntPtr.Zero);
+                if(!Capture || WindowState!=FormWindowState.Normal)throw new Exception("Maximised on mouse down");
+                SendMessage(Handle,0x202,IntPtr.Zero,(IntPtr)((y<<16)|x));
+            }
+            TryMaximise(Px(14),Px(140));
+            if(Capture || WindowState!=FormWindowState.Normal)throw new Exception("Drag away from maximise");
+            TryMaximise(maximise.Left+Px(12),Px(18));
             await Until(()=>WindowState==FormWindowState.Maximized,"maximise");
             await Task.Delay(270);
             Snap(this,"maximised");

@@ -171,7 +171,11 @@ namespace Sona {
             bool Obsolete()=>disposingNow || IsDisposed || view!=browser;
             try {
                 var folder=Path.Combine(DataFolder,"Profile");
-                var env=await CoreWebView2Environment.CreateAsync(null,folder);
+                // Start WebView2 as early as possible, then let the cover paint
+                // while the runtime initialises its first profile.
+                var create=CoreWebView2Environment.CreateAsync(null,folder);
+                opening?.Update();
+                var env=await create;
                 if(Obsolete())return;
                 MarkLaunch("environment");
                 await view.EnsureCoreWebView2Async(env);

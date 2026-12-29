@@ -45,13 +45,17 @@ jobs:
           }
           ./windows/package.ps1
       - name: Check the visible setup in Russian and English
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
         run: ./windows/setup/Inspect.ps1
       - name: Installation snapshots
         if: always()
         uses: actions/upload-artifact@v6
         with:
           name: Sona-Setup-UI
-          path: wizard-check/*.png
+          path: |
+            wizard-check/*.png
+            windows/bin/frames/*.png
           if-no-files-found: ignore
           retention-days: 5
       - name: Install, upgrade, compare files and uninstall

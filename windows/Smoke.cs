@@ -51,7 +51,10 @@ namespace Sona {
             try {
                 var cold=Stopwatch.StartNew();
                 await Task.Delay(360);
-                if(opening!=null)Snap(this,"opening");
+                if(opening!=null){
+                    Snap(this,"opening");
+                    opening.SavePoses();
+                }
                 await Until(()=>ready && opening==null,"WebView2 and first paint");
                 if(!servedFromApp)throw new Exception("Fresh profile waited for the network document");
                 string startInfo=$" Embedded UI visible {cold.ElapsedMilliseconds} ms.{launchTimes}.";

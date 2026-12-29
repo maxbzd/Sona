@@ -83,9 +83,13 @@ namespace Sona {
                 sound.Glyph=app.silenced?"mute":"volume";
                 sound.AccessibleName=app.mute.Text;
                 heading=app.track.Length==0?"Sona":app.track;
+                // Keep the actual frequency legible even in this narrow view.
+                const string solfeggio="Тоны Сольфеджио · ";
+                if(heading.StartsWith(solfeggio,StringComparison.OrdinalIgnoreCase))
+                    heading="Сольфеджио · "+heading.Substring(solfeggio.Length);
                 caption=!app.ready?"Открыть Sona":app.completed?"Сеанс завершён":app.active?"Играет":"На паузе";
                 if(app.remaining>=0)caption=app.Digits()+"   ·   "+caption;
-                if(app.silenced&&app.ready)caption+="   ·   Без звука";
+                if(app.silenced&&app.ready)caption=(app.remaining>=0?app.Digits()+"   ·   ":"")+(app.active?"Без звука":"Пауза · Без звука");
                 bar=app.remaining>=0?app.progress:-1;
                 AccessibleDescription=heading+". "+caption;
                 Invalidate(new Rectangle(P(59),P(4),P(184),Height-P(8)));
