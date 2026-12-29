@@ -1,5 +1,6 @@
 import AppKit
 import WebKit
+import QuartzCore
 
 private let home = URL(string:"https://maxbzd.github.io/Sona/")!
 
@@ -21,6 +22,7 @@ final class Sona: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
     let model = Playback()
     let status = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     lazy var panel = QuickPanel(model: model)
+    private(set) var widget: QuickPanel?
     let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1080, height: 760),
         styleMask: [.titled,.closable,.resizable,.miniaturizable], backing: .buffered, defer: false)
     var view: WKWebView!
@@ -74,7 +76,6 @@ final class Sona: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
         model.command = { [weak self] command in self?.act(command) }
         NSApp.activate(ignoringOtherApps: true)
         begin()
-        window.makeKeyAndOrderFront(nil)
 #if SONA_SMOKE
         Task { @MainActor in await self.smoke() }
 #endif
@@ -134,6 +135,10 @@ final class Sona: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
         triedSite = false
         refreshItem()
         startCover()
+        // Give Core Animation the first frame before constructing WebKit.
+        if ticket == 1 { window.makeKeyAndOrderFront(nil) }
+        window.displayIfNeeded()
+        CATransaction.flush()
         guard let host = window.contentView else { return }
         if let old = view {
             old.navigationDelegate = nil
@@ -302,7 +307,21 @@ final class Sona: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
         switch command {
         case "quit": NSApp.terminate(nil)
         case "open": panel.dismiss(); reopen()
-        case "hold": panel.toggleHold()
+        case "hold":
+            // The menu remains available for volume and timers while pinned.
+            // There is still just one clock, WebView and playback session.
+            if let pinned = widget {
+                pinned.dismiss()
+                widget = nil
+                model.pinned = false
+            } else {
+                let pinned = QuickPanel(model:model, isWidget:true)
+                let source = panel.frame
+                panel.dismiss()
+                widget = pinned
+                model.pinned = true
+                pinned.showWidget(from:source)
+            }
         case "details":
             guard model.ready, !model.editing else { return }
             panel.dismiss();reopen();send("details")
@@ -396,6 +415,7 @@ final class Sona: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
         closing = true
         saveFrame()
         watchdog?.cancel()
+        widget?.dismiss()
         panel.dismiss()
         view.configuration.userContentController.removeScriptMessageHandler(forName:"sona")
         NSStatusBar.system.removeStatusItem(status)

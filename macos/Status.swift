@@ -199,6 +199,7 @@ private struct VolumeStrip: NSViewRepresentable {
 
 struct IslandView: View {
     @ObservedObject var model: Playback
+    let isWidget: Bool
     private func key(_ icon: String, _ description: String, _ action: String, primary: Bool = false, disabled: Bool = false) -> some View {
         Button(action: { model.command(action) }) {
             Image(systemName: icon)
@@ -221,7 +222,7 @@ struct IslandView: View {
         .disabled(disabled)
     }
     @ViewBuilder var body: some View {
-        if model.pinned {
+        if isWidget {
             HStack(spacing: 3) {
                 key(model.playing ? "pause.fill" : model.completed ? "arrow.clockwise" : "play.fill",
                     model.playing ? "Пауза" : model.completed ? "Повторить" : "Слушать","play",primary:true,disabled:!model.ready)
@@ -256,7 +257,7 @@ struct IslandView: View {
                 Image(nsImage: Identity.mark()).accessibilityHidden(true)
                 Text("SONA").font(.system(size: 10, weight: .semibold)).tracking(4).padding(.leading, 5)
                 Spacer()
-                key(model.pinned ? "pin.fill" : "pin",model.pinned ? "Открепить панель" : "Закрепить поверх окон","hold")
+                key(model.pinned ? "pin.fill" : "pin",model.pinned ? "Открепить виджет" : "Закрепить виджет поверх окон","hold")
                 key("power","Выйти из Sona","quit")
             }.padding(.leading, 18).padding(.trailing, 10).frame(height: 44)
             VStack(alignment: .leading, spacing: 5) {
@@ -311,13 +312,16 @@ final class QuickPanel: NSPanel {
     var outside: Any?
     var inside: Any?
     let model: Playback
-    let size = NSSize(width: 326, height: 286)
-    private let widgetSize = NSSize(width: 332, height: 70)
+    let size: NSSize
+    private let isWidget: Bool
     private let positionKey = "widget.frame"
 
-    init(model: Playback) {
+    init(model: Playback, isWidget: Bool = false) {
         self.model = model
-        super.init(contentRect: .init(origin: .zero, size: .init(width: 326, height: 286)),
+        self.isWidget = isWidget
+        let dimensions = isWidget ? NSSize(width:332,height:70) : NSSize(width:326,height:286)
+        size = dimensions
+        super.init(contentRect: .init(origin: .zero, size: dimensions),
                    styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         isFloatingPanel = true
         isReleasedWhenClosed = false
@@ -328,31 +332,31 @@ final class QuickPanel: NSPanel {
         backgroundColor = .clear
         isMovableByWindowBackground = true
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
-        let host = NSHostingView(rootView: IslandView(model: model))
+        let host = NSHostingView(rootView: IslandView(model: model, isWidget: isWidget))
         host.sizingOptions = []
         host.frame = NSRect(origin: .zero, size: size)
         host.wantsLayer = true
         contentView = host
-        title = "Управление Sona"
-        setAccessibilityLabel("Управление Sona")
+        title = isWidget ? "Виджет Sona" : "Управление Sona"
+        setAccessibilityLabel(title)
         NotificationCenter.default.addObserver(self, selector: #selector(reposition),
             name: NSApplication.didChangeScreenParametersNotification, object: nil)
     }
     // A saved point can belong to an unplugged display or be covered by the
     // Dock after a resolution change. Use AppKit's current usable rectangle.
     private func widgetFrame(at origin: NSPoint) -> NSRect {
-        let rect = NSRect(origin: origin, size: widgetSize)
+        let rect = NSRect(origin: origin, size: size)
         let center = NSPoint(x:rect.midX, y:rect.midY)
         guard let display = NSScreen.screens.first(where: { $0.frame.contains(center) }) ??
                 screen ?? NSScreen.main else { return rect }
         let area = display.visibleFrame.insetBy(dx: 5, dy: 5)
-        return NSRect(x:max(area.minX, min(area.maxX-widgetSize.width, rect.minX)),
-                      y:max(area.minY, min(area.maxY-widgetSize.height, rect.minY)),
-                      width:widgetSize.width, height:widgetSize.height)
+        return NSRect(x:max(area.minX, min(area.maxX-size.width, rect.minX)),
+                      y:max(area.minY, min(area.maxY-size.height, rect.minY)),
+                      width:size.width, height:size.height)
     }
     @objc private func reposition(_ notification: Notification) {
         guard isVisible else { return }
-        if model.pinned { setFrame(widgetFrame(at: frame.origin), display:true) }
+        if isWidget { setFrame(widgetFrame(at: frame.origin), display:true) }
         else { dismiss() }
     }
     func show(from item: NSStatusBarButton) {
@@ -376,7 +380,6 @@ final class QuickPanel: NSPanel {
     }
     private func watch(_ anchor: NSWindow) {
         stopWatching()
-        if model.pinned { return }
         let clicks: NSEvent.EventTypeMask = [.leftMouseDown,.rightMouseDown,.otherMouseDown]
         // Clicks only, never keys typed in other applications.
         outside = NSEvent.addGlobalMonitorForEvents(matching: clicks) { [weak self] _ in self?.dismiss() }
@@ -385,30 +388,34 @@ final class QuickPanel: NSPanel {
             return event
         }
     }
-    func toggleHold() {
-        if model.pinned { dismiss();return }
-        stopWatching()
-        var point = NSPoint(x:frame.midX-widgetSize.width/2, y:frame.maxY-widgetSize.height)
+    func showWidget(from source: NSRect) {
+        var point = NSPoint(x:source.midX-size.width/2, y:source.maxY-size.height)
         if let text = UserDefaults.standard.string(forKey:positionKey) {
             let saved = NSRectFromString(text)
-            if saved.size == widgetSize, saved.origin.x.isFinite, saved.origin.y.isFinite {
+            if saved.size == size, saved.origin.x.isFinite, saved.origin.y.isFinite {
                 point = saved.origin
             }
         }
-        model.pinned = true
         setFrame(widgetFrame(at: point),display:true)
+        orderFrontRegardless()
+        if Identity.motion, let layer = contentView?.layer {
+            let fade = CABasicAnimation(keyPath: "opacity")
+            fade.fromValue = 0; fade.toValue = 1; fade.duration = 0.16
+            layer.add(fade, forKey: "fade")
+        }
     }
     func dismiss() {
-        if model.pinned {
+        if isWidget && isVisible {
             UserDefaults.standard.set(NSStringFromRect(frame), forKey:positionKey)
         }
         stopWatching()
         orderOut(nil)
-        model.pinned = false
     }
     private func stopWatching() {
         if let token = inside { NSEvent.removeMonitor(token); inside = nil }
         if let token = outside { NSEvent.removeMonitor(token); outside = nil }
     }
-    override func cancelOperation(_ sender: Any?) { dismiss() }
+    override func cancelOperation(_ sender: Any?) {
+        if !isWidget { dismiss() }
+    }
 }

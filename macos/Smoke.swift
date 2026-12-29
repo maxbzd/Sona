@@ -57,6 +57,9 @@ extension Sona {
             try await js("!!document.querySelector('#saveSounds') && window.__sonaDesktop==='macos'")
             send("downloads")
             try await js("!!document.querySelector('dialog[open] .soundPack') && !document.querySelector('.getApp')")
+            // Read only the manifest. No audio download is needed to check
+            // that the bundled entry is controlled by the site's worker.
+            try await js("!!navigator.serviceWorker.controller && !!document.querySelector('.soundBytes')?.textContent")
             _ = try await view.evaluateJavaScript("document.querySelector('#close').click();true")
             try await until("offline panel dismissed"){ !model.editing }
             _ = try await view.evaluateJavaScript("selectMode(33,false);resetClock(25,true);true")
@@ -101,21 +104,35 @@ extension Sona {
             _ = try await view.evaluateJavaScript("setVolume(0.62);true")
             try await until("external slider update"){ slider.integerValue == 62 }
             act("hold")
-            try verify(model.pinned && panel.isVisible,"widget")
+            guard let first = widget else { throw Failure.test("missing widget") }
+            try verify(model.pinned && first.isVisible && !panel.isVisible, "widget")
             try await pauseFor(320)
-            try verify(panel.frame.size == NSSize(width:332,height:70) && model.shortTitle.contains("528"),"widget fit")
-            if let content = panel.contentView { try png(content,"widget") }
-            if let screen = panel.screen {
-                let position = NSPoint(x:screen.visibleFrame.midX-155, y:screen.visibleFrame.midY)
-                panel.setFrameOrigin(position)
-                let placed = panel.frame
-                panel.dismiss(); togglePanel(); act("hold")
-                try verify(panel.frame == placed,"widget lost its saved position")
-                panel.dismiss()
-                UserDefaults.standard.set(NSStringFromRect(NSRect(x:90000,y:-90000,width:332,height:70)), forKey:"widget.frame")
-                togglePanel(); act("hold")
-                try verify(NSScreen.screens.contains{ $0.visibleFrame.contains(panel.frame) },"widget outside the display")
-            } else { throw Failure.test("missing panel display") }
+            try verify(first.frame.size == NSSize(width:332,height:70) && model.shortTitle.contains("528"),"widget fit")
+            if let content = first.contentView { try png(content,"widget") }
+            guard let screen = first.screen else { throw Failure.test("missing widget display") }
+            let position = NSPoint(x:screen.visibleFrame.midX-155, y:screen.visibleFrame.midY)
+            first.setFrameOrigin(position)
+            let placed = first.frame
+            togglePanel()
+            try await until("independent volume panel") { panel.isVisible && first.isVisible && slider.isEnabled }
+            try verify(panel.frame.size == NSSize(width:326,height:286) && panel.inside != nil, "panel over widget")
+            slider.doubleValue = 32
+            try verify(slider.sendAction(slider.action, to:slider.target),"slider while pinned")
+            try await until("widget volume"){ model.volume == 32 }
+            try await js("level===0.32")
+            togglePanel()
+            try verify(model.pinned && first.isVisible && first.frame == placed && !panel.isVisible && panel.inside == nil,
+                       "menu dismissal displaced widget")
+            act("hold")
+            try verify(!model.pinned && widget == nil && !first.isVisible,"widget dismissal")
+            togglePanel(); act("hold")
+            try verify(widget?.frame == placed,"widget lost its saved position")
+            togglePanel(); act("hold")
+            try verify(panel.isVisible && !model.pinned && widget == nil,"unpin from menu")
+            UserDefaults.standard.set(NSStringFromRect(NSRect(x:90000,y:-90000,width:332,height:70)), forKey:"widget.frame")
+            act("hold")
+            guard let last = widget else { throw Failure.test("missing repinned widget") }
+            try verify(NSScreen.screens.contains{ $0.visibleFrame.contains(last.frame) },"widget outside the display")
             window.performClose(nil)
             try await until("window close"){ !window.isVisible }
             let before = model.remaining ?? 0
@@ -128,6 +145,8 @@ extension Sona {
             act("open")
             try await until("reopen"){window.isVisible && !panel.isVisible}
             try await js("!playing && !document.hidden")
+            try verify(widget === last && last.isVisible && model.pinned,"reopen closed the widget")
+            act("hold")
             failed("Проверка восстановления")
             try verify(!model.ready && model.fault,"recovery")
             begin()
@@ -141,7 +160,7 @@ extension Sona {
             try await until("offline retry"){ model.ready && !model.playing && welcome == nil }
             try verify(localEntry, "network failure should use the bundled player")
             try await js("typeof selectMode==='function' && !playing")
-            print("PASS WKWebView launch \(milliseconds) ms, timer, mode, volume, 528 Hz, mini, pin, widget, modal, pause, reopen, retry, position, offline fallback.")
+            print("PASS WKWebView launch \(milliseconds) ms, timer, mode, volume, 528 Hz, mini, pin, independent widget, modal, pause, reopen, retry, position, offline fallback.")
             exit(0)
         } catch {
             print("FAIL \(error)")
