@@ -9,13 +9,14 @@ namespace Sona {
         readonly Timer guard=new Timer {Interval=20000};
         bool painted;
 
-        void BeginOpening() {
+        void BeginOpening(bool startStroke=true) {
             painted=false;
             if(opening==null){
                 opening=new Opening(scale,EndOpening);
                 Controls.Add(opening);
                 opening.BringToFront();
             }
+            if(startStroke)opening.StartStroke();
             guard.Stop();
             guard.Start();
         }
@@ -59,6 +60,7 @@ namespace Sona {
 #else
             readonly bool motion=Ink.Motion;
 #endif
+            bool drawing;
             long fadeAt=-1,previous,position;
             long Position(){
                 // Count elapsed time, but never jump straight to the end of
@@ -94,6 +96,13 @@ namespace Sona {
                     else tick.Interval=15;
                     Invalidate(new Rectangle((Width-(int)(310*s))/2,(Height-(int)(128*s))/2,(int)(310*s),(int)(156*s)));
                 };
+            }
+            // First expose a complete dim mark. Do not start a partial stroke
+            // just before the synchronous part of WebView2 initialisation.
+            public void StartStroke() {
+                if(drawing)return;
+                drawing=true;
+                Invalidate();
                 tick.Start();
             }
             public void Finish(bool hidden) {
@@ -107,7 +116,7 @@ namespace Sona {
                 base.OnPaint(e);
                 // Begin at the first actual paint, not at control construction.
                 // On a cold machine the runtime can take a while to initialise.
-                if(!time.IsRunning)time.Start();
+                if(drawing && !time.IsRunning)time.Start();
                 var stamp=Position();
 #if SONA_SMOKE
                 if(stamp<=700 && stamp>lastPose){
@@ -126,8 +135,9 @@ namespace Sona {
                 double alpha=fadeAt<0?1:1-Math.Min(1,Math.Max(0,ms-fadeAt)/180d);
                 double pose=t*t*(3-2*t);
                 float x=Width*.5f,y=Height*.5f;
+                if(pose<1)Ink.Mark(g,x-74*s,y-23*s,46*s,Ink.Grey((int)(78*alpha*(1-pose))));
                 Ink.Mark(g,x-74*s,y-23*s,46*s,Ink.Grey((int)(255*alpha)),pose);
-                Ink.Word(g,x-6*s,y-s,word,Ink.Grey((int)(255*alpha*(animate?Math.Min(ms/320d,1):1))));
+                Ink.Word(g,x-6*s,y-s,word,Ink.Grey((int)((142+113*pose)*alpha)));
                 if(ms>=3100) {
                     double appear=alpha*(animate?Math.Min(1,(ms-3100)/350d):1);
                     TextRenderer.DrawText(g,"Загружаем плеер",small,
@@ -148,7 +158,7 @@ namespace Sona {
                 using(var bitmap=new Bitmap((int)(310*s),(int)(158*s)))
                 using(var g=Graphics.FromImage(bitmap)) {
                     g.TranslateTransform(bitmap.Width*.5f-Width*.5f,bitmap.Height*.5f-Height*.5f);
-                    foreach(int ms in new[]{60,180,340,520,700,3550}) {
+                    foreach(int ms in new[]{0,60,180,340,520,700,3550}) {
                         g.Clear(Color.Black);
                         Draw(g,ms,true);
                         bitmap.Save($"visual/intro-{ms:D4}.png",System.Drawing.Imaging.ImageFormat.Png);

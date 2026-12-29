@@ -4,6 +4,7 @@ using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
@@ -17,9 +18,12 @@ namespace Sona {
             using (var signal = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\Sona.Player.1", out bool first)) {
                 if (!first) { signal.Set(); return; }
                 SetCurrentProcessExplicitAppUserModelID("Sona.Player");
+                // Find the installed runtime while WinForms is painting the
+                // first window. All WebView and COM objects stay on this STA.
+                var lookup=Player.LocateRuntime();
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
-                using (var player = new Player()) {
+                using (var player = new Player(lookup)) {
                     var handle = player.Handle;
                     var listener = ThreadPool.RegisterWaitForSingleObject(signal, (_, timeout) => {
                         try { player.BeginInvoke(new Action(player.Restore)); }
@@ -45,7 +49,9 @@ namespace Sona {
         static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
         readonly float scale;
         Size Pixels(int width,int height) => new Size((int)Math.Round(width*scale),(int)Math.Round(height*scale));
-        public Player() {
+        Task lookup;
+        public Player(Task lookup) {
+            this.lookup=lookup;
             Text = "Sona";
             Icon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);
             BackColor = Color.Black;
@@ -83,7 +89,7 @@ namespace Sona {
             Resize+=VisibilityChanged;
             // The first visible frame already owns the native launch view,
             // even when loading the WebView2 runtime stalls the UI thread.
-            Load+=(_,e)=>BeginOpening();
+            Load+=(_,e)=>BeginOpening(false);
             Shown+=Initialize;
 #if SONA_SMOKE
             Shown+=TestWindow;
@@ -169,12 +175,19 @@ namespace Sona {
 #endif
         async void Initialize(object sender,EventArgs e) {
             MarkLaunch("shown");
-            BeginOpening();
+            BeginOpening(false);
             var view=browser;
             bool Obsolete()=>disposingNow || IsDisposed || view!=browser;
             try {
                 var folder=Path.Combine(DataFolder,"Profile");
                 opening?.Update();
+                if(lookup!=null){
+                    var locating=lookup;
+                    lookup=null;
+                    await locating;
+                    if(Obsolete() || recovery!=null)return;
+                }
+                MarkLaunch("located");
                 var environment=CoreWebView2Environment.CreateAsync(null,folder);
                 MarkLaunch("creating");
                 var env=await environment;
@@ -182,6 +195,7 @@ namespace Sona {
                 MarkLaunch("environment");
                 var request=view.EnsureCoreWebView2Async(env);
                 MarkLaunch("attaching");
+                opening?.StartStroke();
                 await request;
                 MarkLaunch("controller");
                 if(Obsolete())return;

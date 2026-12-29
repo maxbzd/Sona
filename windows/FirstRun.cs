@@ -3,10 +3,20 @@ using System.IO;
 using System.IO.Compression;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Threading.Tasks;
 using Microsoft.Web.WebView2.Core;
 
 namespace Sona {
     sealed partial class Player {
+        public static Task LocateRuntime() {
+            if(Directory.Exists(Path.Combine(DataFolder,"Profile")))return null;
+            return Task.Run(()=>{
+                // The loader can take several hundred ms the first time it
+                // locates Edge. CreateAsync below remains the definitive check.
+                try { CoreWebView2Environment.GetAvailableBrowserVersionString(); }
+                catch(Exception) { }
+            });
+        }
 #if SONA_SMOKE
         bool servedFromApp;
 #endif

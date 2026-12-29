@@ -34,7 +34,7 @@ namespace Sona {
         void RetryPage() {
             bool replace=recoverBrowser;
             CloseRecovery();
-            BeginOpening();
+            BeginOpening(!replace);
             if(replace) {
                 var old=browser;
                 browser=NewBrowser();
