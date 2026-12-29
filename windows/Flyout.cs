@@ -7,10 +7,15 @@ namespace Sona {
         readonly ContextMenuStrip commands;
         NowPlaying card;
         bool silenced;
+        // The menu class reapplies its stock text/icon gutters during each
+        // layout. A single control host must own every pixel, also at 150%.
+        sealed class CardPopup : ContextMenuStrip {
+            protected override Padding DefaultPadding=>Padding.Empty;
+        }
         ContextMenuStrip BuildFlyout() {
             if(SystemInformation.HighContrast)return commands;
             card=new NowPlaying(this);
-            var popup=new ContextMenuStrip {
+            var popup=new CardPopup {
                 AutoSize=false,ShowImageMargin=false,ShowCheckMargin=false,
                 Padding=Padding.Empty,Margin=Padding.Empty,BackColor=card.BackColor,
                 Renderer=new ToolStripProfessionalRenderer(new MenuColors()){RoundedEdges=false},

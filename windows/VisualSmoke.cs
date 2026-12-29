@@ -75,7 +75,8 @@ namespace Sona {
             await Until(()=>card!=null && card.Visible && menu.Visible,"tray control surface");
             await Task.Delay(190);
             Snap(menu,name);
-            if(card.Width>menu.Width||card.Height>menu.Height)throw new Exception($"Tray clipped: {card.Size} in {menu.Size}");
+            if(card.Bounds!=menu.ClientRectangle)
+                throw new Exception($"Tray clipped: {card.Bounds} in {menu.ClientRectangle}");
             if(interact) {
                 foreach(Control c in card.Controls){
                     var b=c as Surface;

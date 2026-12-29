@@ -29,6 +29,17 @@ namespace Sona {
             if(framed)size.Height=clientSize.Height+(size.Width-clientSize.Width)/2;
             return size;
         }
+        // Framework 4.8 also has an internal restore path which calls
+        // AdjustWindowRect directly, bypassing the public sizing override.
+        // Only discard that exact redundant resize inside WM_WINDOWPOSCHANGED.
+        int positionChange;
+        protected override void SetBoundsCore(int x,int y,int width,int height,BoundsSpecified specified){
+            if(framed && positionChange>0 && WindowState==FormWindowState.Normal &&
+               (specified & BoundsSpecified.Height)!=0 && width==Width && height>Height &&
+               height==base.SizeFromClientSize(ClientSize).Height)
+                height=Height;
+            base.SetBoundsCore(x,y,width,height,specified);
+        }
         void BuildFrame() {
             if(!customFrame)return;
             brandFace=Ink.Face(12.5f*scale,true);
@@ -107,6 +118,12 @@ namespace Sona {
         }
         bool FrameEvent(ref Message m) {
             if(!framed || disposingNow)return false;
+            if(m.Msg==0x47) {
+                positionChange++;
+                try {base.WndProc(ref m);}
+                finally {positionChange--;}
+                return true;
+            }
             if(m.Msg==0x83 && m.WParam!=IntPtr.Zero) { // WM_NCCALCSIZE
                 int top=Marshal.ReadInt32(m.LParam,4);
                 base.WndProc(ref m);
