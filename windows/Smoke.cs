@@ -82,6 +82,9 @@ namespace Sona {
                 await browser.CoreWebView2.ExecuteScriptAsync("document.querySelector('#miniPin').click()");
                 await Until(()=>!TopMost && !pinned,"unpin");
                 await Verify("document.querySelector('#miniPin').getAttribute('aria-pressed')==='false'");
+                // The volume was changed in the tray. Its temporary value must
+                // leave the visualiser after returning to the mini-player.
+                await Verify("getComputedStyle(document.querySelector('#volumePct')).opacity==='0'");
                 await Task.Delay(320);
                 Snap(this,"mini");
                 var location=Bounds;
