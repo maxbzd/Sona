@@ -116,6 +116,10 @@ namespace Sona {
                         if(name=="mute"){Line(15,9,21,15);Line(21,9,15,15);}
                         else {g.DrawArc(p,6,6,11,12,-48,96);g.DrawArc(p,2,2,19,20,-45,90);}
                         break;
+                    case "pin":case "pinned":
+                        if(name=="pin"){g.TranslateTransform(12,12);g.RotateTransform(34);g.TranslateTransform(-12,-12);}
+                        if(name=="pinned")g.FillPolygon(b,new[]{new Point(7,4),new Point(17,4),new Point(17,11),new Point(20,15),new Point(4,15),new Point(7,11)});
+                        Line(6,4,18,4);Lines(7,4,7,11,4,15,20,15,17,11,17,4);Line(12,15,12,22);break;
                     case "timer":g.DrawEllipse(p,3,3,18,18);Lines(12,7,12,12,16,14);break;
                     case "mini":g.DrawRectangle(p,2.5f,4.5f,19,15);g.DrawRectangle(p,11,11,7,5);break;
                     case "focus":

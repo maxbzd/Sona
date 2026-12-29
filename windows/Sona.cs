@@ -107,6 +107,7 @@ namespace Sona {
             if(WindowState==FormWindowState.Minimized)WindowState=lastState;
             mini=value;
             if(value) {
+                RemoveWidget();
                 was=WindowState;
                 WindowState=FormWindowState.Normal;
                 previous=Bounds;
@@ -131,6 +132,7 @@ namespace Sona {
             full=on;
             UpdateTray();
             if(on) {
+                RemoveWidget();
                 beforeFull=WindowState;
                 WindowState=FormWindowState.Normal;
                 normal=Bounds;
@@ -158,7 +160,12 @@ namespace Sona {
             } catch(COMException) { ShowRecovery(Stopped,true); }
               catch(InvalidOperationException) { ShowRecovery(Stopped,true); }
         }
+#if !SONA_SMOKE
+        [System.Diagnostics.Conditional("SONA_SMOKE")]
+        void MarkLaunch(string stage) { }
+#endif
         async void Initialize(object sender,EventArgs e) {
+            MarkLaunch("shown");
             BeginOpening();
             var view=browser;
             bool Obsolete()=>disposingNow || IsDisposed || view!=browser;
@@ -166,7 +173,9 @@ namespace Sona {
                 var folder=Path.Combine(DataFolder,"Profile");
                 var env=await CoreWebView2Environment.CreateAsync(null,folder);
                 if(Obsolete())return;
+                MarkLaunch("environment");
                 await view.EnsureCoreWebView2Async(env);
+                MarkLaunch("controller");
                 if(Obsolete())return;
                 var core=browser.CoreWebView2;
                 core.Settings.AreDefaultContextMenusEnabled=false;
@@ -189,6 +198,7 @@ namespace Sona {
                     BeginOpening();
                 };
                 core.NavigationCompleted+=async (_,args)=>{
+                    MarkLaunch("document");
                     var id=args.NavigationId;
                     if(Obsolete() || id!=navigation || recovery!=null)return;
                     if(!args.IsSuccess) { ShowRecovery(Offline);return; }
@@ -200,6 +210,7 @@ namespace Sona {
                         var result=await core.ExecuteScriptAsync(script);
                         if(Obsolete() || id!=navigation || recovery!=null)return;
                         if(result!="true") { ShowRecovery(Unavailable);return; }
+                        MarkLaunch("bridge");
                         ready=true;
                         SendFrame();
                         UpdateTray();
@@ -227,6 +238,7 @@ namespace Sona {
                     catch(COMException) { ShowRecovery(Stopped,true); }
                     catch(InvalidOperationException) { ShowRecovery(Stopped,true); }
                 };
+                MarkLaunch("navigate");
                 OpenPlayer(core);
             } catch(Exception) {
                 if(!Obsolete())ShowRecovery("Проверьте, что установлен Microsoft Edge WebView2 Runtime и доступна папка профиля.",true);
@@ -244,7 +256,7 @@ namespace Sona {
             base.OnFormClosing(e);
         }
         protected override void Dispose(bool disposing) {
-            if(disposing) { disposingNow=true;idle.Dispose();guard.Dispose();brandFace?.Dispose();ReleaseTaskbar(); }
+            if(disposing) { disposingNow=true;RemoveWidget();idle.Dispose();guard.Dispose();brandFace?.Dispose();ReleaseTaskbar(); }
             if(disposing && tray!=null){tray.Visible=false;var popup=tray.ContextMenuStrip;tray.ContextMenuStrip=null;popup?.Dispose();if(commands!=popup)commands.Dispose();tray.Dispose();}
             base.Dispose(disposing);
         }

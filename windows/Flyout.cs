@@ -44,7 +44,7 @@ namespace Sona {
 
         sealed class NowPlaying : UserControl {
             readonly Player app;
-            readonly Surface power,volume,back,listen,next,clock,small,show;
+            readonly Surface pin,power,volume,back,listen,next,clock,small,show;
             readonly Font brand,title,desc,label;
             readonly float s;
             string heading="",status="",remainingText="";
@@ -78,6 +78,7 @@ namespace Sona {
                 small.DrawContent=(g,h)=>TextButton(g,small,app.mini?"Развернуть":"Мини-плеер",h,13,false);
                 show=Add("open","Открыть Sona",166,189,148,42,()=>{Dismiss();app.Restore();});
                 show.DrawContent=(g,h)=>TextButton(g,show,"Открыть",h,32,true);
+                pin=Add("pin","Закрепить виджет",183,6,36,36,app.ToggleWidget,17);
                 power=Add("quit","Выйти из Sona",222,7,91,34,()=>{
                     Dismiss();
                     app.exiting=true;
@@ -109,6 +110,9 @@ namespace Sona {
                 if(b.Focused&&ShowFocusCues)ControlPaint.DrawFocusRectangle(g,rect,Color.White,BackColor);
             }
             public void Sync() {
+                pin.Enabled=app.ready&&!app.full;
+                pin.Glyph=app.widget==null?"pin":"pinned";
+                pin.AccessibleName=app.widget==null?"Закрепить виджет":"Открепить виджет";
                 volume.Glyph=app.silenced?"mute":"volume";
                 volume.AccessibleName=app.mute.Text;
                 listen.Glyph=app.active?"pause":app.completed?"replay":"play";

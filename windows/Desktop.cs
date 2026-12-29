@@ -57,6 +57,7 @@ namespace Sona {
             nextMode.Enabled=backMode.Enabled=ready&&!locked&&!dialogOpen;
             DisplayClock();
             if(card?.Visible==true)card.Sync();
+            widget?.Sync();
         }
         bool Background => !Visible || WindowState==FormWindowState.Minimized;
         bool CanSleep => ready && Background && !active && !busy && !exiting;

@@ -21,6 +21,7 @@ namespace Sona {
         }
         void FirstPaint(){
             if(!ready || !painted || recovery!=null)return;
+            MarkLaunch("firstPaint");
             guard.Stop();
             if(opening!=null)opening.Finish(Background);
         }

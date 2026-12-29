@@ -6,6 +6,12 @@ using System.Windows.Forms;
 
 namespace Sona {
     sealed partial class Player {
+        readonly Stopwatch loadWatch=Stopwatch.StartNew();
+        string launchTimes="";
+        void MarkLaunch(string stage){
+            if(launchTimes.Contains("firstPaint="))return;
+            launchTimes+=" "+stage+"="+loadWatch.ElapsedMilliseconds;
+        }
         // Only built into the test binary. Run with a fresh runner profile.
         async Task Until(Func<bool> check, string stage) {
             var watch=Stopwatch.StartNew();
@@ -48,7 +54,7 @@ namespace Sona {
                 if(opening!=null)Snap(this,"opening");
                 await Until(()=>ready && opening==null,"WebView2 and first paint");
                 if(!servedFromApp)throw new Exception("Fresh profile waited for the network document");
-                string startInfo=$" Embedded UI visible {cold.ElapsedMilliseconds} ms.";
+                string startInfo=$" Embedded UI visible {cold.ElapsedMilliseconds} ms.{launchTimes}.";
                 Exception frameFailure=null;
                 try { await CheckFrame(); }catch(Exception error){frameFailure=error;}
                 await CheckFlyout("tray",true);
@@ -92,6 +98,20 @@ namespace Sona {
                 await Until(()=>remaining<1500 && remaining>1480 && progress>0,"live timer");
                 await CheckFlyout("timer",false);
                 var stats=await Usage("mini");
+                var oldCore=browser.CoreWebView2;
+                ToggleWidget();
+                await Until(()=>widget?.Visible==true && !mini,"pin widget");
+                if(!widget.TopMost || !ReferenceEquals(oldCore,browser.CoreWebView2) || !active)
+                    throw new Exception("Widget replaced or paused the player");
+                await Task.Delay(250);
+                Snap(widget,"widget");
+                widget.listen.PerformClick();
+                await Until(()=>!active,"widget pause");
+                widget.listen.PerformClick();
+                await Until(()=>active,"widget resume");
+                widget.release.PerformClick();
+                if(widget!=null)throw new Exception("Widget still present after unpin");
+                SetMini(true);
                 Close();
                 await Until(()=>!Visible,"hide to tray");
                 await Task.Delay(8600);

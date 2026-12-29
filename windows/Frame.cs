@@ -59,7 +59,7 @@ namespace Sona {
                 var color=Ink.Grey(224+(int)(31*level));
                 if(level>0)Ink.Fill(g,Ink.Grey((int)(35*level)),new RectangleF(0,1,badge.Width,badge.Height-2),y);
                 Ink.Mark(g,Px(7),y-14*scale,28*scale,color);
-                Ink.Word(g,43*scale,y-.5f*scale,brandFace,color);
+                if(badge.Width>=Px(90))Ink.Word(g,43*scale,y-.5f*scale,brandFace,color);
                 if(badge.Focused&&ShowFocusCues)
                     ControlPaint.DrawFocusRectangle(g,badge.ClientRectangle,Color.White,Color.Black);
             };
@@ -98,12 +98,12 @@ namespace Sona {
             Place(maximise,framed);
             Place(minimise,framed);
             right-=Px(narrow?4:22);
-            Place(screenView,actions&&!narrow,!dialogOpen);
+            Place(screenView,actions,!dialogOpen);
             Place(quiet,actions,!dialogOpen);
             Place(smallView,actions,!dialogOpen);
             Place(download,actions&&hasDownloads,!dialogOpen);
-            badge.Visible=framed&&ready&&opening==null&&!quietView&&right>=Px(120);
-            badge.SetBounds(Px(7),top,Px(107),size);
+            badge.Visible=framed&&ready&&opening==null&&!quietView&&right>=Px(48);
+            badge.SetBounds(Px(7),top,right>=Px(120)?Px(107):Px(40),size);
             if(!framed)maximise.Hover(false);
             Invalidate(new Rectangle(0,0,ClientSize.Width,height));
         }
@@ -113,7 +113,7 @@ namespace Sona {
         }
         protected override void OnPaint(PaintEventArgs e) {
             base.OnPaint(e);
-            if(screenView==null||!screenView.Visible)return;
+            if(screenView==null||!screenView.Visible||ClientSize.Width<Px(464))return;
             var x=(screenView.Right+minimise.Left)/2;
             using(var p=new Pen(Ink.Grey(48),scale))e.Graphics.DrawLine(p,x,Px(17),x,Px(33));
         }

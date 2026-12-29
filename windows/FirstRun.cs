@@ -30,6 +30,7 @@ namespace Sona {
                         evt.Response=core.Environment.CreateWebResourceResponse(html,200,"OK",
                             "Content-Type: text/html; charset=utf-8\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff");
 #if SONA_SMOKE
+                        MarkLaunch("response");
                         servedFromApp=true;
 #endif
                     }
