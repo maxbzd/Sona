@@ -1,0 +1,103 @@
+#if SONA_SMOKE
+import AppKit
+import WebKit
+
+extension Sona {
+    enum Failure: Error { case test(String) }
+    private func verify(_ condition: Bool,_ name: String) throws {
+        if !condition { throw Failure.test(name) }
+    }
+    private func pauseFor(_ ms: UInt64) async throws { try await Task.sleep(nanoseconds: ms*1_000_000) }
+    @MainActor private func until(_ stage: String, _ check: () -> Bool) async throws {
+        for _ in 0..<150 {
+            if check() { return }
+            try await pauseFor(120)
+        }
+        let url = view.url?.absoluteString ?? "(no document)"
+        let state = try? await view.evaluateJavaScript("[location.href,typeof window.__sonaCommand,typeof window.sonaStage,window.__sonaDesktop].join('|')")
+        throw Failure.test("\(stage) URL \(url) state \(String(describing: state)) \(lastFailure)")
+    }
+    @MainActor private func js(_ source: String) async throws {
+        for _ in 0..<65 {
+            if (try await view.evaluateJavaScript(source) as? Bool) == true { return }
+            try await pauseFor(140)
+        }
+        throw Failure.test(source)
+    }
+    @MainActor private func png(_ target: NSView,_ name: String) throws {
+        let bounds = target.bounds
+        guard let rep = target.bitmapImageRepForCachingDisplay(in:bounds) else { throw Failure.test(name) }
+        target.cacheDisplay(in:bounds,to:rep)
+        try save(rep,name)
+    }
+    private func save(_ bitmap: NSBitmapImageRep,_ name:String) throws {
+        guard let data = bitmap.representation(using:.png,properties:[:]) else { throw Failure.test(name) }
+        try data.write(to:URL(fileURLWithPath:"visual/\(name).png"))
+    }
+    @MainActor private func snap(_ name:String) async throws {
+        let img = try await view.takeSnapshot(configuration:nil)
+        guard let tiff = img.tiffRepresentation, let rep = NSBitmapImageRep(data:tiff) else { throw Failure.test(name) }
+        try save(rep,name)
+    }
+    @MainActor func smoke() async {
+        do {
+            let start = ProcessInfo.processInfo.systemUptime
+            try await until("startup"){ model.ready && welcome == nil }
+            let milliseconds = Int(1000*(ProcessInfo.processInfo.systemUptime-start))
+            try await js("!document.querySelector('#launch') && typeof selectMode==='function' && !playing")
+            try await snap("main")
+            try verify(localEntry,"The clean profile did not use the bundled player")
+            _ = try await view.evaluateJavaScript("selectMode(33,false);resetClock(25,true);true")
+            try await until("timer"){ model.remaining == 1500 && model.title.contains("528") }
+            act("mini")
+            try await js("document.documentElement.hasAttribute('data-mini') && document.querySelector('#miniCaption').innerText.includes('25:00')")
+            try await pauseFor(420)
+            try await snap("mini")
+            try verify(window.level == .floating,"pin")
+            act("pin")
+            try await js("document.querySelector('#miniPin').getAttribute('aria-pressed')==='false'")
+            act("details")
+            try await js("!!document.querySelector('dialog[open] .timeInput')")
+            try await until("modal"){ model.editing }
+            act("mini")
+            try verify(!model.compact,"modal lost")
+            _ = try await view.evaluateJavaScript("document.querySelector('#close').click();true")
+            try await until("dismiss"){ !model.editing }
+            act("mute")
+            try await until("mute"){ model.muted }
+            act("mute")
+            try await until("unmute"){ !model.muted }
+            act("play")
+            try await js("playing && !loading && unit?.current?.hz===528")
+            try await until("clock"){model.playing && (model.remaining ?? 1500) < 1500}
+            togglePanel()
+            try await until("show quick panel"){panel.isVisible}
+            try await pauseFor(400)
+            if let content = panel.contentView { try png(content,"quick") }
+            act("hold")
+            try verify(model.pinned && panel.isVisible,"widget")
+            window.performClose(nil)
+            try await until("window close"){ !window.isVisible }
+            let before = model.remaining ?? 0
+            try await until("background clock"){ (model.remaining ?? before) < before && model.playing }
+            act("play")
+            try await until("pause"){ !model.playing }
+            let paused = model.remaining
+            try await pauseFor(1450)
+            try verify(paused == model.remaining,"clock moved on pause")
+            act("open")
+            try await until("reopen"){window.isVisible && !panel.isVisible}
+            try await js("!playing && !document.hidden")
+            failed("Проверка восстановления")
+            try verify(!model.ready && model.fault,"recovery")
+            begin()
+            try await until("retry"){ model.ready && !model.playing && welcome == nil }
+            print("PASS WKWebView launch \(milliseconds) ms, timer, mode, volume, 528 Hz, mini, pin, widget, modal, pause, reopen, retry.")
+            exit(0)
+        } catch {
+            print("FAIL \(error)")
+            exit(1)
+        }
+    }
+}
+#endif

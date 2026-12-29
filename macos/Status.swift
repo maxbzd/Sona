@@ -1,0 +1,239 @@
+import AppKit
+import SwiftUI
+
+// The web player is the only clock and audio graph. The status item mirrors
+// messages as they arrive; it never creates its own timer or music session.
+final class Playback: ObservableObject {
+    @Published var title = "Sona"
+    @Published var ready = false
+    @Published var playing = false
+    @Published var muted = false
+    @Published var locked = false
+    @Published var editing = false
+    @Published var compact = false
+    @Published var full = false
+    @Published var completed = false
+    @Published var pinned = false
+    @Published var progress = 0.0
+    @Published var remaining: Int?
+    @Published var fault = false
+    var command: (String) -> Void = { _ in }
+    var clock: String {
+        guard let n = remaining else { return "" }
+        return n >= 3600 ? String(format: "%d:%02d:%02d", n/3600, n/60%60, n%60) :
+            String(format: "%d:%02d", n/60, n%60)
+    }
+    var status: String {
+        if !ready { return fault ? "Плеер недоступен" : "Загрузка…" }
+        if completed { return "Сеанс завершён" }
+        return (playing ? "Играет" : "На паузе") + (muted ? "  ·  Без звука" : "")
+    }
+    func reset() {
+        ready = false
+        title = "Sona"
+        playing = false
+        muted = false
+        locked = false
+        editing = false
+        completed = false
+        remaining = nil
+        progress = 0
+        fault = false
+    }
+    func accept(_ value: String) {
+        switch value {
+        case "muted","audible": muted = value == "muted"
+        case "playing","paused": playing = value == "playing"
+        case "locked","modes": locked = value == "locked"
+        case "dialog","clear": editing = value == "dialog"
+        case "clock:none","clock:done":
+            remaining = nil
+            completed = value == "clock:done"
+            progress = 0
+        default:
+            if value.hasPrefix("track:") {
+                let name = value.dropFirst(6)
+                guard !name.isEmpty, name.utf16.count <= 43,
+                      name.rangeOfCharacter(from: .controlCharacters) == nil else { return }
+                title = String(name)
+            } else if value.hasPrefix("clock:") {
+                let parts = value.split(separator: ":", omittingEmptySubsequences: false)
+                guard parts.count == 3, let n = Int(parts[1]), (0...86400).contains(n),
+                      let p = Int(parts[2]), (0...1000).contains(p) else { return }
+                if remaining != n { remaining = n }
+                if completed { completed = false }
+                let ratio = Double(p)/1000
+                if progress != ratio { progress = ratio }
+            }
+        }
+    }
+}
+
+private struct Tactile: ButtonStyle {
+    @Environment(\.isEnabled) var enabled
+    @Environment(\.accessibilityReduceMotion) var reduced
+    @State private var over = false
+    var primary = false
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .foregroundStyle(primary ? Color.black : .white.opacity(over ? 1 : 0.88))
+            .background(Capsule().fill(primary ? Color.white.opacity(configuration.isPressed ? 0.77 : 1) :
+                Color.white.opacity(configuration.isPressed ? 0.17 : over && enabled ? 0.09 : 0)))
+            .contentShape(Capsule())
+            .scaleEffect(configuration.isPressed && !reduced ? 0.96 : 1)
+            .opacity(enabled ? 1 : 0.36)
+            .onHover { over = $0 }
+            .animation(reduced ? nil : .easeOut(duration: 0.14), value: over)
+            .animation(reduced ? nil : .easeOut(duration: 0.11), value: configuration.isPressed)
+    }
+}
+
+struct IslandView: View {
+    @ObservedObject var model: Playback
+    private func key(_ icon: String, _ description: String, _ action: String, primary: Bool = false, disabled: Bool = false) -> some View {
+        Button(action: { model.command(action) }) {
+            Image(systemName: icon)
+                .font(.system(size: primary ? 19 : 16, weight: .regular))
+                .frame(width: primary ? 51 : 40, height: primary ? 51 : 40)
+        }
+        .buttonStyle(Tactile(primary: primary))
+        .accessibilityLabel(Text(description))
+        .disabled(disabled)
+    }
+    private func link(_ title: String, _ icon: String, _ action: String, disabled: Bool = false) -> some View {
+        Button(action: { model.command(action) }) {
+            HStack(spacing: 9) {
+                Image(systemName: icon)
+                Text(title)
+            }.font(.system(size: 13, weight: .medium))
+                .frame(maxWidth: .infinity, minHeight: 36)
+        }
+        .buttonStyle(Tactile())
+        .disabled(disabled)
+    }
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 1) {
+                Image(nsImage: Identity.mark()).accessibilityHidden(true)
+                Text("SONA").font(.system(size: 10, weight: .semibold)).tracking(4).padding(.leading, 5)
+                Spacer()
+                key(model.pinned ? "pin.fill" : "pin",model.pinned ? "Открепить панель" : "Закрепить поверх окон","hold")
+                key("power","Выйти из Sona","quit")
+            }.padding(.leading, 18).padding(.trailing, 10).frame(height: 44)
+            VStack(alignment: .leading, spacing: 5) {
+                Text(model.title).font(.system(size: 20, weight: .medium)).lineLimit(1).minimumScaleFactor(0.8)
+                HStack(spacing: 5) {
+                    Text(model.status).foregroundStyle(.white.opacity(0.68))
+                    Spacer()
+                    if model.remaining != nil { Text(model.clock).monospacedDigit() }
+                }.font(.system(size: 13))
+                GeometryReader { proxy in
+                    if model.remaining != nil {
+                        Capsule().fill(.white.opacity(0.19))
+                            .overlay(alignment: .leading) {
+                                Capsule().fill(.white).frame(width: proxy.size.width*model.progress)
+                            }
+                    }
+                }.frame(height: 2).padding(.top, 3)
+            }.padding(.horizontal, 22).frame(height: 67)
+            HStack(spacing: 0) {
+                key(model.muted ? "speaker.slash" : "speaker.wave.2",
+                    model.muted ? "Включить звук" : "Выключить звук","mute")
+                Spacer()
+                key("backward.end","Предыдущий режим","previousMode",disabled: model.editing || model.locked)
+                Spacer()
+                key(model.playing ? "pause.fill" : model.completed ? "arrow.clockwise" : "play.fill",
+                    model.playing ? "Пауза" : model.completed ? "Повторить" : "Слушать","play",primary: true)
+                Spacer()
+                key("forward.end","Следующий режим","followingMode",disabled: model.editing || model.locked)
+                Spacer()
+                key("clock",model.clock.isEmpty ? "Таймер" : "Осталось "+model.clock,"details",disabled: model.editing)
+            }.padding(.horizontal, 12).frame(height: 72).disabled(!model.ready)
+            Divider().overlay(.white.opacity(0.13)).padding(.horizontal, 20)
+            HStack(spacing: 2) {
+                link(model.compact ? "Развернуть" : "Мини-плеер","pip","mini",disabled: !model.ready || model.full || model.editing)
+                Rectangle().fill(.white.opacity(0.13)).frame(width: 1, height: 18)
+                link("Открыть","arrow.up.right","open")
+            }.padding(.horizontal, 11).frame(height: 51)
+        }
+        .frame(width: 326, height: 246)
+        .foregroundStyle(.white)
+        .background(Color(white: 0.054))
+        .clipShape(RoundedRectangle(cornerRadius: 25, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 25, style: .continuous).strokeBorder(.white.opacity(0.15)))
+        .preferredColorScheme(.dark)
+    }
+}
+
+final class QuickPanel: NSPanel {
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { false }
+    var outside: Any?
+    var inside: Any?
+    let model: Playback
+    let size = NSSize(width: 326, height: 246)
+
+    init(model: Playback) {
+        self.model = model
+        super.init(contentRect: .init(origin: .zero, size: .init(width: 326, height: 246)),
+                   styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        isFloatingPanel = true
+        isReleasedWhenClosed = false
+        hidesOnDeactivate = false
+        level = .floating
+        isOpaque = false
+        hasShadow = true
+        backgroundColor = .clear
+        isMovableByWindowBackground = true
+        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
+        let host = NSHostingView(rootView: IslandView(model: model))
+        host.frame = NSRect(origin: .zero, size: size)
+        contentView = host
+        title = "Управление Sona"
+        accessibilityLabel = "Управление Sona"
+    }
+    func show(from item: NSStatusBarButton) {
+        guard let anchor = item.window, let screen = anchor.screen ?? NSScreen.main else { return }
+        let target = anchor.convertToScreen(item.convert(item.bounds, to: nil))
+        let safe = screen.visibleFrame.insetBy(dx: 7, dy: 7)
+        let x = min(max(target.midX-size.width/2,safe.minX),safe.maxX-size.width)
+        let y = min(target.minY-6,safe.maxY)-size.height
+        setFrameOrigin(NSPoint(x: x, y: max(y,safe.minY)))
+        orderFrontRegardless()
+        if Identity.motion, let layer = contentView?.layer {
+            let slide = CABasicAnimation(keyPath: "transform.translation.y")
+            slide.fromValue = 9; slide.toValue = 0; slide.duration = 0.22
+            slide.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            layer.add(slide, forKey: "slide")
+            let fade = CABasicAnimation(keyPath: "opacity")
+            fade.fromValue = 0; fade.toValue = 1; fade.duration = 0.18
+            layer.add(fade, forKey: "fade")
+        }
+        watch(anchor)
+    }
+    private func watch(_ anchor: NSWindow) {
+        stopWatching()
+        if model.pinned { return }
+        let clicks: NSEvent.EventTypeMask = [.leftMouseDown,.rightMouseDown,.otherMouseDown]
+        // Clicks only, never keys typed in other applications.
+        outside = NSEvent.addGlobalMonitorForEvents(matching: clicks) { [weak self] _ in self?.dismiss() }
+        inside = NSEvent.addLocalMonitorForEvents(matching: clicks) { [weak self, weak anchor] event in
+            if let panel = self, event.window !== panel, event.window !== anchor { panel.dismiss() }
+            return event
+        }
+    }
+    func toggleHold() {
+        model.pinned.toggle()
+        if model.pinned { stopWatching() } else { dismiss() }
+    }
+    func dismiss() {
+        stopWatching()
+        orderOut(nil)
+        model.pinned = false
+    }
+    private func stopWatching() {
+        if let token = inside { NSEvent.removeMonitor(token); inside = nil }
+        if let token = outside { NSEvent.removeMonitor(token); outside = nil }
+    }
+    override func cancelOperation(_ sender: Any?) { dismiss() }
+}

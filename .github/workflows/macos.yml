@@ -1,0 +1,54 @@
+name: Sona macOS
+on:
+  workflow_dispatch:
+  push:
+    branches: ['**']
+    paths:
+      - 'macos/**'
+      - 'windows/bridge.js'
+      - '.github/workflows/macos.yml'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /macos/
+            /windows/bridge.js
+            /tools/build_pages.py
+            /tools/pack-player.py
+            /web/design/*.html
+            /web/design/*.css
+            /web/design/*.svg
+            /web/design/*.js
+            /web/design/app/
+            /web/studio/*.js
+            /web/studio/long/data/catalog.js
+            /web/studio/*.woff2
+            /web/studio/Manrope-OFL.txt
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Build and exercise the native panel and player
+        run: |
+          python3 -m pip install -q dmgbuild==1.6.7
+          bash macos/package.sh --check
+      - name: Native UI snapshots
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: Sona-macOS-UI
+          path: macos/build/visual/
+          if-no-files-found: ignore
+          retention-days: 5
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Sona-macOS-Universal
+          path: dist/
+          if-no-files-found: error
