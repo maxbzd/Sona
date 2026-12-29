@@ -1,6 +1,6 @@
 # Sona
 
-[Открыть Sona](https://maxbzd.github.io/Sona/)
+[Открыть Sona](https://maxbzd.github.io/Sona/) · [Скачать для Windows и Mac](https://maxbzd.github.io/Sona/desktop/)
 
 Персональный веб-плеер для работы и отдыха. В нём есть 17 режимов, 17 сценариев, таймер, последовательности и анимация, которая реагирует на спектр музыки.
 

@@ -8,6 +8,8 @@ on:
   push:
     paths:
       - 'web/lab/**'
+      - 'web/desktop/**'
+      - 'tests/downloads.py'
       - 'tests/lab.*'
       - 'web/studio/adaptive.mjs'
       - 'web/studio/owner.js'
@@ -30,6 +32,7 @@ jobs:
             /windows/bridge.js
             /tools/
             /web/lab/
+            /web/desktop/
             /web/design/
             /web/studio/*.js
             /web/studio/*.mjs
@@ -55,6 +58,7 @@ jobs:
           python3 tools/pack-player.py
       - run: |
           python3 -m pip install playwright
+          python3 tests/downloads.py
           python3 tests/lab.py
       - uses: actions/upload-artifact@v4
         if: always()
@@ -72,11 +76,13 @@ jobs:
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             /tests/lab.py
+            /tests/downloads.py
             /tests/pause_clock.py
           persist-credentials: false
       - run: |
           mkdir -p web
           python3 -m pip install playwright
+          SONA_TEST_URL=https://maxbzd.github.io/Sona python3 tests/downloads.py
           SONA_TEST_URL=https://maxbzd.github.io/Sona python3 tests/lab.py
           python3 tests/pause_clock.py https://maxbzd.github.io/Sona/
       - uses: actions/upload-artifact@v4

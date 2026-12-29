@@ -64,6 +64,14 @@ def build_shell(out):
     bundle = player_document()
     (out / 'design').mkdir(parents=True, exist_ok=True)
     (out / '.nojekyll').touch()
+    (out / 'desktop').mkdir(exist_ok=True)
+    shots = [f'{system}-{view}.png' for system in ('windows', 'mac')
+             for view in ('main', 'mini', 'quick', 'widget')]
+    for file in ['index.html', 'desktop.css', 'desktop.js', *shots]:
+        source = WEB / 'desktop' / file
+        if source.is_symlink() or not source.is_file():
+            raise RuntimeError(f'Invalid desktop asset: {file}')
+        shutil.copyfile(source, out / 'desktop' / file)
     (out / 'lab').mkdir(exist_ok=True)
     for file in ['index.html', 'style.css', 'plan.mjs', 'deck.mjs', 'lab.mjs']:
         shutil.copyfile(WEB / 'lab' / file, out / 'lab' / file)
