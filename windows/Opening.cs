@@ -30,6 +30,7 @@ namespace Sona {
             var cover=opening;
             opening=null;
             cover.Dispose();
+            LayoutFrame();
             if(ready && !Background && !disposingNow){
                 browser.Focus();
                 Send("reveal");
@@ -84,8 +85,8 @@ namespace Sona {
                 double alpha=fadeAt<0?1:1-Math.Min(1,Math.Max(0,ms-fadeAt)/180d);
                 double pose=1-Math.Pow(1-t,3);
                 float x=Width*.5f,y=Height*.5f;
-                Ink.Mark(e.Graphics,x-79*s,y-23*s,46*s,Ink.Grey((int)(255*alpha)),pose);
-                Ink.Word(e.Graphics,x-9*s,y-s,word,Ink.Grey((int)(255*alpha*(motion?Math.Min(ms/320d,1):1))));
+                Ink.Mark(e.Graphics,x-74*s,y-23*s,46*s,Ink.Grey((int)(255*alpha)),pose);
+                Ink.Word(e.Graphics,x-6*s,y-s,word,Ink.Grey((int)(255*alpha*(motion?Math.Min(ms/320d,1):1))));
                 if(ms>=3100) {
                     int gray=(int)(158*alpha*(motion?Math.Min(1,(ms-3100)/350d):1));
                     TextRenderer.DrawText(e.Graphics,"Загружаем плеер…",small,

@@ -21,6 +21,14 @@ namespace Sona {
         static extern bool TrackMouseEvent(ref Tracking data);
         [DllImport("user32.dll")]
         static extern int GetSystemMetrics(int metric);
+        // WinForms stores ClientSize when a window minimises or maximises.
+        // Our top edge already contains the caption; adding the system caption
+        // a second time would grow the window with each restore.
+        protected override Size SizeFromClientSize(Size clientSize) {
+            var size=base.SizeFromClientSize(clientSize);
+            if(framed)size.Height=clientSize.Height+(size.Width-clientSize.Width)/2;
+            return size;
+        }
         void BuildFrame() {
             if(!customFrame)return;
             brandFace=Ink.Face(12.5f*scale,true);
@@ -60,7 +68,7 @@ namespace Sona {
             if(badge==null || disposingNow || WindowState==FormWindowState.Minimized)return;
             int height=FrameHeight;
             if(Padding.Top!=height)Padding=new Padding(0,height,0,0);
-            bool actions=framed&&!mini&&ready&&!quietView&&recovery==null;
+            bool actions=framed&&!mini&&ready&&!quietView&&recovery==null&&opening==null;
             bool narrow=ClientSize.Width<Px(464);
             int cell=Px(narrow?36:44),size=Px(mini?30:36);
             int top=(height-size)/2, right=ClientSize.Width-Px(6);
@@ -82,7 +90,7 @@ namespace Sona {
             Place(quiet,actions,!dialogOpen);
             Place(smallView,actions,!dialogOpen);
             Place(download,actions&&hasDownloads,!dialogOpen);
-            badge.Visible=framed&&!quietView&&right>=Px(120);
+            badge.Visible=framed&&ready&&opening==null&&!quietView&&right>=Px(120);
             badge.SetBounds(Px(7),top,Px(107),size);
             if(!framed)maximise.Hover(false);
             Invalidate(new Rectangle(0,0,ClientSize.Width,height));

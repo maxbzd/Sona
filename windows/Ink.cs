@@ -81,6 +81,7 @@ namespace Sona {
             using(var brush=new SolidBrush(color))
             using(var format=new StringFormat { Alignment=StringAlignment.Center,LineAlignment=StringAlignment.Center,FormatFlags=StringFormatFlags.NoWrap }) {
                 foreach(char c in "SONA"){
+                    g.TextRenderingHint=System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
                     g.DrawString(c.ToString(),font,brush,x,cy,format);
                     x+=font.Size*1.22f;
                 }
