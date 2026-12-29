@@ -198,7 +198,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(SimpleHTTPRequestHandler,direct
           window.send=data=>window.chrome.webview.dispatchEvent(new MessageEvent('message',{data}))
         }""")
         js=(root/'windows/bridge.js').read_text()
-        page.evaluate(js.replace('https://maxbzd.github.io',base).replace('/Sona/','/design/'))
+        assert page.evaluate(js.replace('https://maxbzd.github.io',base).replace('/Sona/','/design/')) is True
         page.evaluate("send('mini')")
         page.wait_for_selector('#miniWindow',state='visible')
         page.click('#miniWindow')
@@ -241,11 +241,42 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(SimpleHTTPRequestHandler,direct
         page.wait_for_function("messages.at(-1)==='locked'")
         page.evaluate("document.body.classList.remove('inSession')")
         page.wait_for_function("messages.at(-1)==='modes'")
-        page.evaluate("send('normal')")
+        assert page.evaluate("messages.includes('clock:1500:0')")
+        page.click('#miniCaption')
+        assert page.evaluate("messages.at(-1)==='details'")
+        page.set_viewport_size(dict(width=1000,height=740))
+        page.evaluate("send('normal');send('details')")
+        page.wait_for_selector('dialog[open] .timeInput')
+        page.fill('.timeInput input','16')
+        page.evaluate("send('details')")
+        assert page.input_value('.timeInput input')=='16'
+        page.click('#close')
         assert not page.is_visible('#miniCaption') and not page.is_visible('#miniPin')
         assert page.get_attribute('#vol','aria-orientation')=='horizontal'
         assert page.evaluate("!document.documentElement.hasAttribute('data-mini')")
         assert not errors, errors
-        print('Windows bridge commands passed')
+        # Drive a paused session without needing any recordings on the CI runner.
+        page.set_viewport_size(dict(width=324,height=280))
+        page.evaluate('''()=>{
+          send('mini')
+          resetClock(0)
+          record={i:16,g:groups[16],t:groups[16].takes[0],session:true,minutes:50}
+          resetClock(50,true,158)
+          change()
+          toast('Новая вариация звука')
+        }''')
+        page.wait_for_function("messages.includes('clock:2842:53')")
+        assert '47:22' in page.inner_text('#miniCaption')
+        assert page.evaluate('''()=> {
+          const box=s=>document.querySelector(s).getBoundingClientRect()
+          return box('#toast').top>=box('header').bottom && box('#toast').bottom<box('#play').top
+        }''')
+        page.evaluate('finishClock()')
+        page.wait_for_function("messages.includes('clock:done')")
+        page.click('#miniReturn')
+        page.wait_for_function("!timed() && mainIndex()===1 && !playing && !limit")
+        assert page.evaluate("messages.filter(m=>m.startsWith('clock:')).at(-1)==='clock:none'")
+        assert not errors, errors
+        print('Windows bridge, timer hand-off, draft isolation and compact session return passed')
     browser.close()
     server.shutdown()
