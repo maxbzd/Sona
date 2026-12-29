@@ -54,8 +54,8 @@ namespace Sona {
             // desktop effects disabled. The release follows Windows settings.
             readonly bool motion=true;
             public int revealFrames;
-            public long biggestStep;
-            long lastPose;
+            public long biggestStep, biggestGap;
+            long lastPose, lastWall;
 #else
             readonly bool motion=Ink.Motion;
 #endif
@@ -114,6 +114,9 @@ namespace Sona {
                     biggestStep=Math.Max(biggestStep,stamp-lastPose);
                     revealFrames++;
                     lastPose=stamp;
+                    long wall=time.ElapsedMilliseconds;
+                    biggestGap=Math.Max(biggestGap,wall-lastWall);
+                    lastWall=wall;
                 }
 #endif
                 Draw(e.Graphics,stamp,motion);

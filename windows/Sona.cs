@@ -175,10 +175,14 @@ namespace Sona {
             try {
                 var folder=Path.Combine(DataFolder,"Profile");
                 opening?.Update();
-                var env=await CoreWebView2Environment.CreateAsync(null,folder);
+                var environment=CoreWebView2Environment.CreateAsync(null,folder);
+                MarkLaunch("creating");
+                var env=await environment;
                 if(Obsolete())return;
                 MarkLaunch("environment");
-                await view.EnsureCoreWebView2Async(env);
+                var request=view.EnsureCoreWebView2Async(env);
+                MarkLaunch("attaching");
+                await request;
                 MarkLaunch("controller");
                 if(Obsolete())return;
                 var core=browser.CoreWebView2;

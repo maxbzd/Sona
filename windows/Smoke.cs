@@ -59,7 +59,7 @@ namespace Sona {
                 if(!servedFromApp)throw new Exception("Fresh profile waited for the network document");
                 if(cover==null || cover.revealFrames<6)
                     throw new Exception("Logo skipped on launch "+cover?.revealFrames);
-                string startInfo=$" Ready in {loadWatch.ElapsedMilliseconds} ms. Logo {cover.revealFrames} frames, largest step {cover.biggestStep} ms.{launchTimes}.";
+                string startInfo=$" Ready in {loadWatch.ElapsedMilliseconds} ms. Logo {cover.revealFrames} frames, largest step {cover.biggestStep} ms, longest frame {cover.biggestGap} ms.{launchTimes}.";
                 Exception frameFailure=null;
                 try { await CheckFrame(); }catch(Exception error){frameFailure=error;}
                 await CheckFlyout("tray",true);
