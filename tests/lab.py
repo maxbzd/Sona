@@ -217,7 +217,8 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(SimpleHTTPRequestHandler,direct
         page.click('#mute')
         page.wait_for_function("level===0 && messages.includes('muted')")
         page.evaluate("send('mute')")
-        page.wait_for_function("level>0 && messages.at(-1)==='audible'")
+        page.wait_for_function("level>0 && messages.filter(m=>m==='muted'||m==='audible').at(-1)==='audible'")
+        assert page.evaluate("messages.filter(m=>m.startsWith('volume:')).at(-1)==='volume:'+document.querySelector('#vol').value")
         for width,height in [(324,280),(380,310),(620,360)]:
             page.set_viewport_size(dict(width=width,height=height))
             assert page.evaluate('''()=>{
@@ -278,5 +279,51 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(SimpleHTTPRequestHandler,direct
         assert page.evaluate("messages.filter(m=>m.startsWith('clock:')).at(-1)==='clock:none'")
         assert not errors, errors
         print('Windows bridge, timer hand-off, draft isolation and compact session return passed')
+        # A minimised host may stop scheduling frames before the two-frame
+        # handoff completes. Simulate that race without accessing the network.
+        for platform in ('windows','macos'):
+            page.close()
+            page=browser.new_page(viewport=dict(width=840,height=600),reduced_motion='no-preference')
+            page.on('pageerror',lambda e:errors.append(e.stack))
+            page.add_init_script("window.__sonaDesktop="+json.dumps(platform))
+            page.goto(base+'/design/')
+            page.wait_for_selector('#launch',state='detached')
+            page.evaluate("""async ()=>{
+              await document.fonts.ready
+              window.messages=[]
+              const host=new EventTarget()
+              host.postMessage=value=>messages.push(value)
+              if(window.__sonaDesktop==='macos'){
+                window.webkit={messageHandlers:{sona:host}}
+                window.send=value=>window.__sonaCommand(value)
+              }else{
+                window.chrome.webview=host
+                window.send=data=>host.dispatchEvent(new MessageEvent('message',{data}))
+              }
+              window.originalFrame=window.requestAnimationFrame
+              window.held=[]
+              window.requestAnimationFrame=fn=>held.push(fn)
+            }""")
+            assert page.evaluate(js.replace('https://maxbzd.github.io',base).replace('/Sona/','/design/')) is True
+            page.wait_for_function("held.length>0",polling=30)
+            assert page.evaluate("!messages.includes('painted')")
+            page.evaluate("""()=>{
+              Object.defineProperty(document,'hidden',{configurable:true,value:true})
+              document.dispatchEvent(new Event('visibilitychange'))
+              send('reveal')
+              delete document.hidden
+              window.requestAnimationFrame=originalFrame
+              for(const fn of held)originalFrame(fn)
+              document.dispatchEvent(new Event('visibilitychange'))
+            }""")
+            page.wait_for_function("messages.includes('painted') && Number(getComputedStyle(document.body).opacity)===1")
+            page.wait_for_timeout(150)
+            assert page.evaluate("messages.filter(m=>m==='painted').length===1")
+            page.evaluate("send('volume:42')")
+            page.wait_for_function("level===.42 && messages.includes('volume:42')")
+            page.evaluate("for(const n of ['101','0.3','-1','','000','NaN','1e2','1xx'])send('volume:'+n)")
+            assert page.evaluate("level===.42 && !playing")
+            assert not errors,errors
+            print(platform,'hidden first paint, one reveal and bounded volume events passed')
     browser.close()
     server.shutdown()
