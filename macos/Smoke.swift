@@ -39,6 +39,13 @@ extension Sona {
         guard let tiff = img.tiffRepresentation, let rep = NSBitmapImageRep(data:tiff) else { throw Failure.test(name) }
         try save(rep,name)
     }
+    @MainActor private func findLevel(_ root: NSView) -> PanelLevel? {
+        if let slider = root as? PanelLevel { return slider }
+        for child in root.subviews {
+            if let found = findLevel(child) { return found }
+        }
+        return nil
+    }
     @MainActor func smoke() async {
         do {
             let start = ProcessInfo.processInfo.systemUptime
@@ -47,6 +54,11 @@ extension Sona {
             try await js("!document.querySelector('#launch') && typeof selectMode==='function' && !playing")
             try await snap("main")
             try verify(localEntry,"The clean profile did not use the bundled player")
+            try await js("!!document.querySelector('#saveSounds') && window.__sonaDesktop==='macos'")
+            send("downloads")
+            try await js("!!document.querySelector('dialog[open] .soundPack') && !document.querySelector('.getApp')")
+            _ = try await view.evaluateJavaScript("document.querySelector('#close').click();true")
+            try await until("offline panel dismissed"){ !model.editing }
             _ = try await view.evaluateJavaScript("selectMode(33,false);resetClock(25,true);true")
             try await until("timer"){ model.remaining == 1500 && model.title.contains("528") }
             act("mini")
@@ -78,7 +90,16 @@ extension Sona {
             togglePanel()
             try await until("show quick panel"){panel.isVisible}
             try await pauseFor(400)
-            if let content = panel.contentView { try png(content,"quick") }
+            guard let content = panel.contentView, let slider = findLevel(content) else { throw Failure.test("missing volume strip") }
+            try verify(slider.isEnabled && slider.integerValue == 62 && slider.bounds.width > 140,"volume strip layout")
+            try png(content,"quick")
+            for step in [0,100,43] {
+                slider.doubleValue = Double(step)
+                try verify(slider.sendAction(slider.action, to:slider.target),"slider action")
+                try await until("live panel volume"){ model.volume == step && model.muted == (step == 0) }
+            }
+            _ = try await view.evaluateJavaScript("setVolume(0.62);true")
+            try await until("external slider update"){ slider.integerValue == 62 }
             act("hold")
             try verify(model.pinned && panel.isVisible,"widget")
             try await pauseFor(320)

@@ -116,25 +116,84 @@ private struct MoveTarget: NSViewRepresentable {
     func updateNSView(_ view: Grip, context: Context) { view.open = open }
 }
 
-// Keep AppKit’s slider behaviour for VoiceOver, mouse and trackpad. While
-// dragging, the finger is the source of truth until the last page response.
-private struct VolumeStrip: View {
+// AppKit owns hit testing, tracking, keyboard adjustments and VoiceOver.
+// Only the track and knob change, including on different macOS releases.
+private final class VolumeTrack: NSSliderCell {
+    override func drawBar(inside rect: NSRect, flipped: Bool) {
+        let knob = knobRect(flipped: flipped)
+        let highContrast = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
+        let thickness: CGFloat = highContrast ? 4 : 2
+        let track = NSRect(x:rect.minX, y:knob.midY-thickness/2, width:rect.width, height:thickness)
+        let amount = min(track.width,max(0,knob.midX-track.minX))
+        let rightToLeft = controlView?.userInterfaceLayoutDirection == .rightToLeft
+        let active = NSRect(x:rightToLeft ? track.minX+amount : track.minX, y:track.minY,
+                            width:rightToLeft ? track.width-amount : amount,height:thickness)
+        NSColor(white:highContrast ? 0.39 : 0.26,alpha:1).setFill()
+        NSBezierPath(roundedRect:track,xRadius:2,yRadius:2).fill()
+        NSColor.white.withAlphaComponent(isEnabled ? 0.9 : 0.3).setFill()
+        NSBezierPath(roundedRect:active,xRadius:2,yRadius:2).fill()
+    }
+    override func drawKnob(_ rect: NSRect) {
+        let slider = controlView as? PanelLevel
+        let radius: CGFloat = (slider?.dragging == true || slider?.hover == true) && isEnabled ? 6 : 5
+        let circle = NSRect(x:rect.midX-radius,y:rect.midY-radius,width:radius*2,height:radius*2)
+        NSColor.white.withAlphaComponent(isEnabled ? 1 : 0.4).setFill()
+        NSBezierPath(ovalIn:circle).fill()
+    }
+}
+
+final class PanelLevel: NSSlider {
+    var change: ((Int) -> Void)?
+    private(set) var dragging = false
+    private(set) var hover = false
+    private var region: NSTrackingArea?
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let region { removeTrackingArea(region) }
+        let area = NSTrackingArea(rect:.zero, options:[.activeAlways,.inVisibleRect,.mouseEnteredAndExited], owner:self, userInfo:nil)
+        addTrackingArea(area)
+        region = area
+    }
+    override func mouseEntered(with event: NSEvent) { hover = true;needsDisplay = true }
+    override func mouseExited(with event: NSEvent) { hover = false;needsDisplay = true }
+    override func mouseDown(with event: NSEvent) {
+        dragging = true
+        defer { dragging = false;needsDisplay = true }
+        super.mouseDown(with:event)
+    }
+    @objc func applyLevel() {
+        let percent = Int(doubleValue.rounded())
+        setAccessibilityValueDescription("\(percent)%")
+        change?(percent)
+    }
+}
+
+private struct VolumeStrip: NSViewRepresentable {
     @ObservedObject var model: Playback
-    @State private var drag: Double?
-    @State private var tracking = false
-    var body: some View {
-        Slider(value:Binding(get: { drag ?? Double(model.volume) }, set: { next in
-            let percent = Int(next.rounded())
-            if tracking { drag = Double(percent) }
-            model.command("volume:"+String(percent))
-        }),in:0...100,step:1,onEditingChanged:{ isTracking in
-            tracking = isTracking
-            if !isTracking { drag = nil }
-        })
-        .tint(.white)
-        .controlSize(.small)
-        .accessibilityLabel("Громкость")
-        .accessibilityValue(String(Int(drag ?? Double(model.volume)))+"%")
+    @Environment(\.isEnabled) var enabled
+    func makeNSView(context: Context) -> PanelLevel {
+        let slider = PanelLevel(frame:.zero)
+        slider.cell = VolumeTrack()
+        slider.controlSize = .small
+        slider.minValue = 0
+        slider.maxValue = 100
+        slider.altIncrementValue = 5
+        slider.isContinuous = true
+        slider.setAccessibilityLabel("Громкость")
+        slider.setContentHuggingPriority(.defaultLow, for:.horizontal)
+        slider.setContentCompressionResistancePriority(.defaultLow, for:.horizontal)
+        slider.target = slider
+        slider.action = #selector(PanelLevel.applyLevel)
+        return slider
+    }
+    func updateNSView(_ slider: PanelLevel, context: Context) {
+        slider.isEnabled = enabled
+        slider.change = { [weak model] percent in model?.command("volume:"+String(percent)) }
+        if !slider.dragging {
+            slider.integerValue = model.volume
+            slider.setAccessibilityValueDescription("\(model.volume)%")
+        }
     }
 }
 
