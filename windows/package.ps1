@@ -43,6 +43,15 @@ foreach ($file in 'Sona.exe','Microsoft.Web.WebView2.Core.dll','Microsoft.Web.We
 if (Test-Path "$dir/Sona.exe.config") { Copy-Item "$dir/Sona.exe.config" portable }
 Copy-Item README.md portable
 Copy-Item "$env:USERPROFILE/.nuget/packages/microsoft.web.webview2/1.0.3405.78/LICENSE.txt" portable/WebView2-LICENSE.txt
+# The Inno Setup 6 host is 32-bit. The drawing helper is only in the
+# installer. It is not copied to the installed or portable player.
+$vswhere="${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+$vs=& $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+if (!$vs) { throw 'Install the Visual Studio C++ desktop build tools' }
+$dev=Join-Path $vs 'Common7\Tools\VsDevCmd.bat'
+$build='call "'+$dev+'" -no_logo -arch=x86 -host_arch=x64 && cl /nologo /O2 /EHsc /MT /LD /utf-8 /std:c++17 /DUNICODE /D_UNICODE /Fo:bin\Scene.obj setup\Scene.cpp /link /OUT:bin\SonaScene.dll /IMPLIB:bin\Scene.lib User32.lib Gdi32.lib Gdiplus.lib Comctl32.lib'
+& cmd /d /c $build
+if ($LASTEXITCODE) { throw 'Setup graphics build failed' }
 & $compiler /Qp Sona.iss
 if ($LASTEXITCODE) { throw 'Installer build failed' }
 Compress-Archive -Path portable/* -DestinationPath ../dist/Sona-Portable-x64.zip -CompressionLevel Optimal

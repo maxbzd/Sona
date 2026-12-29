@@ -34,6 +34,16 @@ jobs:
             if ($LASTEXITCODE) { throw 'Inno Setup unavailable' }
           }
           ./windows/package.ps1
+      - name: Check the visible setup in Russian and English
+        run: ./windows/setup/Inspect.ps1
+      - name: Installation snapshots
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: Sona-Setup-UI
+          path: wizard-check/*.png
+          if-no-files-found: ignore
+          retention-days: 5
       - name: Install, upgrade, compare files and uninstall
         run: ./windows/check-install.ps1
       - name: Check tray and WebView2 using the local oscillator
