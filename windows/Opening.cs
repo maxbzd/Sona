@@ -55,6 +55,7 @@ namespace Sona {
             // desktop effects disabled. The release follows Windows settings.
             readonly bool motion=true;
             public int revealFrames;
+            public bool RevealComplete=>position>=700;
             public long biggestStep, biggestGap;
             long lastPose, lastWall;
 #else
@@ -62,14 +63,16 @@ namespace Sona {
 #endif
             bool drawing;
             long fadeAt=-1,previous,position;
-            long Position(){
+            long Position(bool paint=false){
                 // Count elapsed time, but never jump straight to the end of
                 // a stroke after cold WebView startup or a monitor change.
                 var now=time.ElapsedMilliseconds;
                 long dt=now-previous;
-                previous=now;
-                position+=position<760 || (fadeAt>=0 && position>=fadeAt) ? Math.Min(42,dt) : dt;
-                return position;
+                // Timer ticks may be coalesced. Cap the visible step between
+                // actual paints, even if several ticks ran before WM_PAINT.
+                long next=position+(position<760 || (fadeAt>=0 && position>=fadeAt) ? Math.Min(42,dt) : dt);
+                if(paint){previous=now;position=next;}
+                return next;
             }
             public Opening(float scale,Action finished) {
                 s=scale;done=finished;
@@ -117,7 +120,7 @@ namespace Sona {
                 // Begin at the first actual paint, not at control construction.
                 // On a cold machine the runtime can take a while to initialise.
                 if(drawing && !time.IsRunning)time.Start();
-                var stamp=Position();
+                var stamp=Position(true);
 #if SONA_SMOKE
                 if(stamp<=700 && stamp>lastPose){
                     biggestStep=Math.Max(biggestStep,stamp-lastPose);

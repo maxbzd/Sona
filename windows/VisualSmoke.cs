@@ -66,6 +66,7 @@ namespace Sona {
             download.PerformClick();
             await Until(()=>dialogOpen && !compact.Enabled && !smallView.Enabled,"modal lock");
             await Verify("!!document.querySelector('dialog[open] .soundPack') && !document.querySelector('.getApp')");
+            await Verify("!!navigator.serviceWorker.controller && !!document.querySelector('.soundBytes')?.textContent");
             SetMini(true);
             if(mini)throw new Exception("Modal lost to tray mini");
             await browser.CoreWebView2.ExecuteScriptAsync("document.querySelector('#close').click()");

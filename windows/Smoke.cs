@@ -50,16 +50,16 @@ namespace Sona {
             var report="smoke.txt";
             try {
                 var cover=opening;
-                await Task.Delay(360);
-                if(opening!=null){
-                    Snap(this,"opening");
-                    opening.SavePoses();
-                }
+                // Snapshot encoding on the UI thread would itself stall the
+                // stroke. Finish sampling actual frame intervals first.
+                await Until(()=>opening==null || cover.RevealComplete,"launch stroke");
+                if(opening!=null)Snap(this,"opening");
                 await Until(()=>ready && opening==null,"WebView2 and first paint");
                 if(!servedFromApp)throw new Exception("Fresh profile waited for the network document");
-                if(cover==null || cover.revealFrames<6)
-                    throw new Exception("Logo skipped on launch "+cover?.revealFrames);
+                if(cover==null || cover.revealFrames<6 || cover.biggestStep>42)
+                    throw new Exception("Logo skipped on launch "+cover?.revealFrames+" frames, "+cover?.biggestStep+" ms");
                 string startInfo=$" Ready in {loadWatch.ElapsedMilliseconds} ms. Logo {cover.revealFrames} frames, largest step {cover.biggestStep} ms, longest frame {cover.biggestGap} ms.{launchTimes}.";
+                using(var sample=new Opening(scale,()=>{})){sample.Size=ClientSize;sample.SavePoses();}
                 Exception frameFailure=null;
                 try { await CheckFrame(); }catch(Exception error){frameFailure=error;}
                 await CheckFlyout("tray",true);
