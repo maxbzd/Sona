@@ -81,7 +81,7 @@ h2{font-size:clamp(25px,2.5vw,40px);line-height:1.18;letter-spacing:-.052em;font
 .tour button:focus-visible{outline:1px solid #888;outline-offset:-3px}
 .tour video{width:100%;height:auto;max-height:calc(94dvh - 180px);display:block;border-radius:14px;background:#000;object-fit:contain;cursor:pointer}
 .tour [hidden]{display:none}
-.filmBar{display:flex;align-items:center;gap:14px;padding:6px 8px 0 0}
+.filmBar{display:flex;align-items:center;gap:14px;margin-top:4px;padding:2px 8px 0 0}
 .playClip{flex:none}
 .playClip path{display:none}
 .playClip[data-state="play"] .play,.playClip[data-state="repeat"] .repeat,.playClip[data-state="pause"] .pause{display:block}
@@ -99,7 +99,7 @@ h2{font-size:clamp(25px,2.5vw,40px);line-height:1.18;letter-spacing:-.052em;font
 @media(max-height:500px){
   .tour{padding:0 10px 2px;width:min(94vw,578px,max(300px,calc(113dvh - 86px)))}
   .tourHead,.filmBar{padding-block:0}
-  .tour video{max-height:calc(96dvh - 96px)}
+  .tour video{max-height:calc(96dvh - 100px)}
   .tour #tourNote{position:absolute;clip-path:inset(50%);height:1px;margin:0;overflow:hidden}
 }
 .tour p{margin:13px 8px 0;font-size:13px;color:#aaa;line-height:1.45;text-align:center;text-wrap:balance}

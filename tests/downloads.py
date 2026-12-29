@@ -103,7 +103,10 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(Silent, directory=ROOT / 'web
             assert page.locator('video').evaluate('v=>v.muted && v.videoWidth===1088 && Math.abs(v.duration-6)<.1')
             box=page.locator('.tour').bounding_box()
             assert box['x']>=0 and box['y']>=0 and box['x']+box['width']<=width and box['y']+box['height']<=height
-            assert page.locator('video').evaluate("v=>v.getBoundingClientRect().bottom<=document.querySelector('.filmBar').getBoundingClientRect().top")
+            movie=page.locator('video').bounding_box()
+            controls=page.locator('.filmBar').bounding_box()
+            assert controls['y'] > movie['y'] + movie['height'], (width,movie,controls)
+            assert controls['y'] + controls['height'] <= height, (height,controls)
             page.click('.playClip')
             page.wait_for_selector('.playClip[data-state=play]')
             page.locator('.filmBar input').fill('3')
