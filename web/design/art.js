@@ -41,6 +41,11 @@ function stagePen(main){
   small.clip()
   project()
  }
+ // Draw subpixel grains without creating a temporary argument array.
+ pen.square=(x,y,d,a)=>{
+  main.globalAlpha=a;main.fillRect(x,y,d,d)
+  if(small){small.globalAlpha=a;small.fillRect(x,y,d,d)}
+ }
  pen.detach=()=>{
   small.restore()
   small=null
@@ -404,6 +409,9 @@ function advanceFocus(dt,active){
 }
 // Independent layers share a lattice. Leading and trailing edges have
 // separate arrival times so that the incoming marks stretch in flight.
+// Gradients are specified in the grid's local coordinates. The grid is
+// often stationary for hours, even while its foreground score is playing.
+let focusGrid
 function instrument(){
  const cycle=Math.floor(focusTime/15)
  const t=focusTime%15
@@ -441,12 +449,15 @@ function instrument(){
    }
    return g
   }
+  if(!focusGrid||left!==focusGrid.left||top!==focusGrid.top||W!==focusGrid.W||H!==focusGrid.H||bottom!==focusGrid.bottom){
+   focusGrid={left,top,W,H,bottom,columns:fade(0,H,down),rows:fade(W,0,across)}
+  }
   pen.save()
   const strength=(.22+.035*reveal)*opacity*ease(entering/.65)
   pen.lineWidth=1.1*dpr/m.a
   for(const vertical of [true,false]){
    const start=vertical?left:top,span=vertical?W:H
-   pen.strokeStyle=vertical?fade(0,H,down):fade(W,0,across)
+   pen.strokeStyle=vertical?focusGrid.columns:focusGrid.rows
    for(let k=Math.ceil(start/c-.5);(k+.5)*c<start+span;k++){
     const v=(k+.5)*c,u=(v-start)/span
     pen.globalAlpha=strength*(vertical?across(u):down(u))
@@ -2558,6 +2569,8 @@ const pictures=(()=>{
  // The meadow is anchored at the roots. Integrating the tangent along each
  // stem keeps its length constant even when two gusts meet.
  const meadow=Array.from({length:2},()=>[])
+ const flexProfile=Array.from({length:16},(_,k)=>((k+.5)/16)**1.35)
+ let meadowInk
  const pointer={x:0,y:0,inside:false}
  const breeze={glints:[],last:-2}
  addEventListener('pointermove',e=>{
@@ -2569,8 +2582,8 @@ const pictures=(()=>{
  function nature(t,dt=0){
   const open=smooth(immersion),span=width*(.405+.075*smooth((800-width)/440))/r
   const base=1.08+.42*open,scale=Math.min(1,width/580+.22)
-  const brush=pen.getTransform().inverse().transformPoint({x:pointer.x*dpr,y:pointer.y*dpr})
   const touch=pointer.inside&&dt&&!document.querySelector('dialog[open]')
+  const brush=touch&&pen.getTransform().inverse().transformPoint({x:pointer.x*dpr,y:pointer.y*dpr})
   const rand=i=>loop(sin(i*71.731+1.44)*43758.5453)
   const pulse=x=>exp(-x*x)
   // Keep audio peaks in scene time, so a glint travels even after the note ends.
@@ -2580,10 +2593,13 @@ const pictures=(()=>{
    breeze.glints.push({start:t,dir:cos(t*.36)>0?1:-1,power:Math.min(1,peak*2.4)})
   }
   while(breeze.glints.length&&t-breeze.glints[0].start>3)breeze.glints.shift()
-  const ink=pen.createLinearGradient(0,-.6,0,base)
-  ink.addColorStop(0,'#fff');ink.addColorStop(.44,'#eee')
-  ink.addColorStop(.68,'#ffffff87');ink.addColorStop(1,'#ffffff00')
-  pen.strokeStyle=ink
+  if(meadowInk?.base!==base){
+   const ink=pen.createLinearGradient(0,-.6,0,base)
+   ink.addColorStop(0,'#fff');ink.addColorStop(.44,'#eee')
+   ink.addColorStop(.68,'#ffffff87');ink.addColorStop(1,'#ffffff00')
+   meadowInk={base,ink}
+  }
+  pen.strokeStyle=meadowInk.ink
   function grain(x,y,a,size,alpha){
    pen.save();pen.translate(x,y);pen.rotate(a)
    pen.globalAlpha=opacity*clamp(alpha)
@@ -2594,26 +2610,29 @@ const pictures=(()=>{
   for(let layer=0;layer<2;layer++){
    const row=meadow[layer],count=Math.round(Math.min(119,span*r/(layer?6.5:5)))
    const time=t-.4*(1-layer)
+   const eastFront=.99*cos(.46*time+.8),westFront=.93*sin(.36*time-1.2)
+   const decay=exp(-11*dt)
    for(let j=0;j<count;j++){
     const key=j+layer*211
-    const blade=row[j]??={bend:0,velocity:0,seed:null}
+    const blade=row[j]??={bend:0,velocity:0,seed:null,phase:rand(key+12)*tau}
+    blade.curl??=flexProfile.map((_,k)=>.12*sin(blade.phase+3*((k+.5)/16))*((k+.5)/16))
     const u=2*(j+.2+.6*rand(key))/count-1
     const edge=smooth((1-Math.abs(u))/.31)
     const grow=rise(.36*Math.abs(u)+.27*rand(key+8),.94+.39*rand(key+5))
     const x=span*u,y=base+.09*rand(key+2)
     const crest=.21*cos(u*7+.6)+.11*sin(u*13-1)+.055*cos(u*24)
     const length=grow*(1.12+crest+.4*rand(key+41)-.32*u*u+.42*open+(layer?0:.15))
-    const phase=rand(key+12)*tau
-    const east=pulse((u+.99*cos(.46*time+.8))/.42)
-    const west=pulse((u-.93*sin(.36*time-1.2))/.36)
+    const phase=blade.phase
+    const east=pulse((u+eastFront)/.42)
+    const west=pulse((u-westFront)/.36)
     const wind=.29+.23*sin(.83*time-3*u)+.71*east-.88*west+.085*sin(1.56*time-8*u)
     const lean=.16*sin(phase)+.09*sin(time*1.4+phase)
     const flex=scale*(.35+.65*edge)*(wind*(.85+.23*rand(key+19))+lean)
     if(dt){
-     const dx=(x+.32*length*flex-brush.x)/.32
+     const dx=touch?(x+.32*length*flex-brush.x)/.32:0
      const force=touch?1.45*dx*pulse(dx*.84)*pulse((y-.72*length-brush.y)/.58):0
      // Exact damped spring response, independent of the screen refresh rate.
-     const d=blade.bend-force,v=blade.velocity+11*d,decay=exp(-11*dt)
+     const d=blade.bend-force,v=blade.velocity+11*d
      blade.bend=force+(d+v*dt)*decay
      blade.velocity=(blade.velocity-11*v*dt)*decay
     }
@@ -2625,7 +2644,7 @@ const pictures=(()=>{
     pen.beginPath();pen.moveTo(x,y)
     for(let k=0;k<16;k++){
      const s=(k+.5)/16
-     a=1.47*Math.tanh((flex+blade.bend)*s**1.35+.12*sin(phase+3*s)*s+.075*sin(2*time-5*u-4*s)*s)
+     a=1.47*Math.tanh((flex+blade.bend)*flexProfile[k]+blade.curl[k]+.075*sin(2*time-5*u-4*s)*s)
      X+=length/16*sin(a);Y-=length/16*cos(a)
      pen.lineTo(X,Y)
     }
@@ -2668,14 +2687,25 @@ const pictures=(()=>{
  ]
  const rippleWeights=silks.map(()=>0)
  const silk={time:0,previous:0,values:null,waves:[],x:Infinity,y:Infinity,last:-1}
- const threads=Array.from({length:129*33},(_,i)=>{
-  const random=n=>loop(sin(i*37.73+n*176.8)*41273.57)
-  const u=i%129/64-1,z=Math.floor(i/129)/16-1
-  const angle=random(1)*tau
-  return {u,z,side:Math.floor(i/129)%2?1:-1,
-   edge:smooth((1-Math.abs(u))/.28),seed:random(2),phase:random(3)*tau,
-   x:cos(angle)*1.44,y:sin(angle)*1.95,tint:random(4)<.017}
- })
+ // Noise needs 4,257 grains. Keep only five numbers per grain, and
+ // materialise them on the first visit to this scene.
+ let threads
+ function prepareThreads(){
+  const rows=[]
+  for(let row=0;row<33;row++){
+   const band=new Float64Array(129*5)
+   for(let k=0;k<129;k++){
+    const i=row*129+k
+    const random=n=>loop(sin(i*37.73+n*176.8)*41273.57)
+    const angle=random(1)*tau
+    band[k*5]=random(2);band[k*5+1]=random(3)*tau
+    band[k*5+2]=cos(angle)*1.44;band[k*5+3]=sin(angle)*1.95
+    band[k*5+4]=+(random(4)<.017)
+   }
+   rows.push(band)
+  }
+  return rows
+ }
  function noise(t,dt=0){
   const target=silks[record?.i===11?record.t.n-1:0]||silks[0]
   // Blend ripple fields themselves. Sweeping the frequency would send
@@ -2715,51 +2745,59 @@ const pictures=(()=>{
    return [span*u,lift*(.31*z+amp*sin(freq*u+phase+z*1.78+.56*sin(b))+.195*cos(b))]
   })
   const floor=(frostLimit-cy)/r-.12+.75*open
-  for(const dot of threads){
-   const {u,z,side,edge,seed,phase:q}=dot
-   if(!edge)continue
-   const grow=rise(.46*seed+.28*Math.abs(u),1.18)
-   if(!grow)continue
-   const a=freq*u+phase+z*1.78
-   const b=3.3*u-1.41*phase-2.64*z
-   const fold=sin(a+.56*sin(b))
-   const offset=3.8*z-phase*3.25
-   let rippleY=0
-   for(const wave of ripples)rippleY+=wave.amount*sin(wave.density*u+offset)
-   rippleY*=cos(3*z+phase)
-   const part=split*side*sin(4.1*u-phase*.83+z*.73)
-   const depth=z+.19*cos(a)+.16*part
-   const perspective=1/(1-.116*depth)
-   let x=span*(u+.052*sin(b)+.038*part)*perspective
-   let y=(.31*z+amp*fold+.195*cos(b)+.26*part+rippleY)*perspective*lift
-   // A small fraction of grains float away, then settle onto the same thread.
-   const air=smooth((sin(.77*phase+q)-.69)/.31)*smooth((dust*.34-seed)/.075)
-   x+=air*.26*cos(q+phase*.71)
-   y-=air*(.24+.43*sin(q*7)**2)
-   for(const wave of waves){
-    const age=t-wave.time,dx=x-wave.x,dy=y-wave.y
-    const d=Math.sqrt(dx*dx+dy*dy)
-    const travel=d-1.12*age
-    y+=.107*cos(10*travel)*exp(-7*travel*travel-1.35*age)*smooth(age/.12)*smooth((1.85-age)/.6)
-   }
-   // Ease the lowest folds into the space just above the controls.
-   if(y>floor-.25)y=floor-.25+.25*Math.tanh((y-floor+.25)*4)
-   const flight=1-grow
-   x+=dot.x*span*flight*.18
-   y+=dot.y*flight*.29+.065*sin(PI*flight)*cos(q)
-   const light=.49+.21*depth+.21*fold*fold+.11*sin(b+phase)+.18*shimmer
-   const alpha=clamp(light+.13*cos(q+phase*1.4)+air*.17)*edge*grow*smooth((width/(2*r)-Math.abs(x))/.26)
-   if(alpha<.013)continue
-   // Subpixel squares preserve area without thousands of tiny arc paths.
-   const radius=pixel*(.69+.49*seed+.21*depth+.23*air)
-   if(dot.tint){
-    pen.fillStyle=tint
-    point(x,y,radius+.35*pixel,alpha)
-    pen.fillStyle='#fff'
-   }else{
-    const half=radius*.886
-    pen.globalAlpha=alpha*opacity
-    pen.fillRect(x-half,y-half,2*half,2*half)
+  threads??=prepareThreads()
+  const settled=entering>=1.92
+  for(let row=0;row<threads.length;row++){
+   const band=threads[row],z=row/16-1,side=row%2?1:-1
+   const offset=3.8*z-phase*3.25,swell=cos(3*z+phase)
+   for(let k=1;k<128;k++){
+    const u=k/64-1,edge=smooth((1-Math.abs(u))/.28),i=5*k
+    const seed=band[i],q=band[i+1]
+    const grow=settled?1:rise(.46*seed+.28*Math.abs(u),1.18)
+    if(!grow)continue
+    const a=freq*u+phase+z*1.78
+    const b=3.3*u-1.41*phase-2.64*z
+    const bend=sin(b),fold=sin(a+.56*bend)
+    let rippleY=0
+    for(const wave of ripples)rippleY+=wave.amount*sin(wave.density*u+offset)
+    rippleY*=swell
+    const part=split*side*sin(4.1*u-phase*.83+z*.73)
+    const depth=z+.19*cos(a)+.16*part
+    const perspective=1/(1-.116*depth)
+    let x=span*(u+.052*bend+.038*part)*perspective
+    let y=(.31*z+amp*fold+.195*cos(b)+.26*part+rippleY)*perspective*lift
+    // A small fraction of grains float away, then settle onto the same thread.
+    const air=seed<dust*.34?smooth((sin(.77*phase+q)-.69)/.31)*smooth((dust*.34-seed)/.075):0
+    if(air){
+     x+=air*.26*cos(q+phase*.71)
+     y-=air*(.24+.43*sin(q*7)**2)
+    }
+    for(const wave of waves){
+     const age=t-wave.time,dx=x-wave.x,dy=y-wave.y
+     const d=Math.sqrt(dx*dx+dy*dy)
+     const travel=d-1.12*age
+     y+=.107*cos(10*travel)*exp(-7*travel*travel-1.35*age)*smooth(age/.12)*smooth((1.85-age)/.6)
+    }
+    // Ease the lowest folds into the space just above the controls.
+    if(y>floor-.25)y=floor-.25+.25*Math.tanh((y-floor+.25)*4)
+    if(grow<1){
+     const flight=1-grow
+     x+=band[i+2]*span*flight*.18
+     y+=band[i+3]*flight*.29+.065*sin(PI*flight)*cos(q)
+    }
+    const light=.49+.21*depth+.21*fold*fold+.11*sin(b+phase)+.18*shimmer
+    const alpha=clamp(light+.13*cos(q+phase*1.4)+air*.17)*edge*grow*smooth((width/(2*r)-Math.abs(x))/.26)
+    if(alpha<.013)continue
+    // Subpixel squares preserve area without thousands of tiny arc paths.
+    const radius=pixel*(.69+.49*seed+.21*depth+.23*air)
+    if(band[i+4]){
+     pen.fillStyle=tint
+     point(x,y,radius+.35*pixel,alpha)
+     pen.fillStyle='#fff'
+    }else{
+     const half=radius*.886
+     pen.square(x-half,y-half,2*half,alpha*opacity)
+    }
    }
   }
  }
