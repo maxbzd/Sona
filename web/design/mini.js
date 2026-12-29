@@ -2,11 +2,24 @@
 // Mirror the current drawing and the original controls. No second audio graph.
 const miniPlayer=(()=>{
  let win,draw,refs,opening=false
+ function volume(){
+  if(!refs||win.closed)return
+  const {sound,slider,pct}=refs
+  const icon=level?'volume':'muted'
+  if(sound.dataset.icon!==icon){
+   updateIcon(sound,icon)
+   sound.setAttribute('aria-label',level?'Выключить звук':'Включить звук')
+  }
+  const v=Math.round(level*100)
+  if(slider.valueAsNumber!==v)slider.value=v
+  if(pct.textContent!==v+'%')pct.textContent=v+'%'
+  slider.style.setProperty('--v',v+'%')
+ }
  function update(){
   if(!win||win.closed||!refs)return
   const {name,time,button}=refs
   const full=$('#modeTitle').textContent
-  const w=win.innerWidth,compact=w<290
+  const w=win.innerWidth,compact=w<330
   const running=sequences.active&&!sequences.done
   const step=running?sequences.stepLabel(compact):''
   const tone=mainIndex()===solfeggio.id&&w<330
@@ -14,9 +27,15 @@ const miniPlayer=(()=>{
   const caption=compact&&running&&sequences.focus?title+' · '+step:title
   if(name.textContent!==caption)name.textContent=caption
   const pending=$('#play').classList.contains('pending')
-  const clock=limit?format(Math.ceil(room.left()-1e-7)):''
+  const left=room.left()
+  const clock=limit?format(Math.ceil(left-1e-7)):''
+  const bar=button.parentNode
+  bar.toggleAttribute('data-clock',!!limit)
+  if(limit)bar.style.setProperty('--elapsed',Math.max(0,100*(1-left/(limit*60)))+'%')
+  const problem=$('#problem'),failed=!playing&&!problem.hidden&&!problem.hasAttribute('data-local')
   let status
-  if(pending)status=w<225?'Загрузка…':'Подготовка звука…'
+  if(failed)status=compact?'Нет звука':'Звук не загрузился'
+  else if(pending)status=w<225?'Загрузка…':'Подготовка звука…'
   else if(sequences.done)status=compact?'Завершено':sequences.focus?'Все циклы завершены':'Последовательность завершена'
   else if(finished)status='Сеанс завершён'
   else if(!limit)status=playing?'Играет':'На паузе'
@@ -26,7 +45,7 @@ const miniPlayer=(()=>{
    status=[pause&&'Пауза',showStep&&step,clock].filter(Boolean).join(' · ')
   }
   if(time.textContent!==status)time.textContent=status
-  const label=$('#play').getAttribute('aria-label')
+  const label=failed?'Повторить загрузку':$('#play').getAttribute('aria-label')
   if(button.getAttribute('aria-label')!==label)button.setAttribute('aria-label',label)
   if(refs.pendingAudio!==pending){refs.pendingAudio=pending;button.setAttribute('aria-busy',String(pending))}
   if(refs.playing!==playing){
@@ -99,14 +118,50 @@ const miniPlayer=(()=>{
   doc.title='Sona'
   doc.documentElement.lang='ru'
   const style=doc.createElement('style')
-  style.textContent='*{box-sizing:border-box}body{margin:0;color:white;background:black;display:flex;flex-direction:column;align-items:center;height:100dvh;font:14px system-ui}canvas{width:100%;min-height:0;flex:1}section{display:flex;align-items:center;width:100%;gap:10px;padding:8px 16px 14px}div{flex:1;min-width:0}strong,small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}strong{font-weight:500}small{color:#bbb;margin-top:3px;font-variant-numeric:tabular-nums}button{flex:none;display:grid;place-items:center;cursor:pointer;background:none;border:0;color:#ccc;width:36px;height:36px;border-radius:50%}button:last-child{background:#fff;color:#000}svg{width:18px;height:18px}button:hover{opacity:.75}button[aria-busy=true]{background:#ccc}@media(max-width:329px),(max-height:200px){section{padding:5px 10px 9px;gap:4px}body{font-size:13px}}button:active svg{scale:.9}button:focus-visible{outline:1px solid white;outline-offset:3px}@media(prefers-reduced-motion:no-preference){button{transition:opacity .2s}button svg{transition:scale .15s}}'
+  style.textContent=`
+   *{box-sizing:border-box}body{margin:0;color:white;background:black;display:flex;flex-direction:column;align-items:center;height:100dvh;font:14px system-ui}
+   canvas{width:100%;min-height:0;flex:1}
+   section{--edge:14px;--gap:6px;--size:36px;display:flex;align-items:center;width:100%;gap:var(--gap);padding:9px var(--edge) 13px;position:relative}
+   section[data-clock]::before{content:"";position:absolute;inset:0 var(--edge) auto;height:1px;background:linear-gradient(90deg,#ddd var(--elapsed),#303030 var(--elapsed))}
+   div{flex:1;min-width:0;letter-spacing:-.015em}
+   strong,small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+   strong{font-weight:500}small{font-size:12px;color:#aaa;margin-top:3px;font-variant-numeric:tabular-nums}
+   button{flex:none;display:grid;place-items:center;cursor:pointer;border:0;background:transparent;color:#bbb;width:var(--size);height:var(--size);border-radius:50%;padding:0}
+   button:hover{background:#1c1c1c;color:white}
+   #toggle{background:white;color:black}#toggle:hover{background:#ddd}#toggle[aria-busy=true]{background:#aaa}
+   svg{width:18px;height:18px}
+   button:active svg{scale:.87}button:focus-visible,input:focus-visible{outline:1px solid white;outline-offset:2px}
+   label{position:absolute;right:calc(var(--edge) + var(--gap) + var(--size));bottom:calc(12px + var(--size));width:var(--size);height:clamp(74px,100dvh - 66px,128px);padding:7px 0 10px;background:#111;border:1px solid #ffffff28;border-radius:20px;display:flex;flex-direction:column;align-items:center;gap:5px;opacity:0;translate:0 4px;pointer-events:none}
+   output{font:500 11px system-ui;font-variant-numeric:tabular-nums;color:#ccc}
+   input{appearance:none;writing-mode:vertical-lr;direction:rtl;cursor:pointer;flex:1;min-height:0;width:100%;padding:0;margin:0;background:none;outline-offset:0;touch-action:none}
+   input::-webkit-slider-runnable-track{width:2px;background:linear-gradient(to top,white var(--v),#555 var(--v))}
+   input::-webkit-slider-thumb{appearance:none;margin-left:-4px;background:white;width:10px;height:10px;border-radius:50%}
+   input::-moz-range-track{width:2px;height:100%;background:linear-gradient(to top,white var(--v),#555 var(--v))}
+   input::-moz-range-thumb{border:0;width:10px;height:10px;background:white}
+   #sound:hover+label,label:hover,label:has(input:focus-visible,input:active){opacity:1;translate:0;pointer-events:auto}
+   @media(max-width:329px),(max-height:200px){section{--edge:9px;--gap:4px;padding-block:5px 9px}body{font-size:13px}label{bottom:calc(8px + var(--size))}}
+   @media(max-width:279px){section{--edge:7px;--gap:2px;--size:32px}small{font-size:11px}svg{width:16px;height:16px}}
+   @media(max-width:214px){section{--edge:6px;--size:30px}body{font-size:12px}}
+   @media(prefers-reduced-motion:no-preference){button{transition:background .18s,color .18s}button svg{transition:scale .15s}label{transition:opacity .15s,translate .18s}}
+  `
   doc.head.append(style)
-  doc.body.innerHTML='<canvas></canvas><section><div><strong></strong><small></small></div><button aria-label="К плееру">'+room.icon('expandWindow')+'</button><button></button></section>'
+  doc.body.innerHTML='<canvas aria-hidden="true"></canvas><section><div><strong></strong><small></small></div><button aria-label="К плееру">'+room.icon('expandWindow')+'</button><button id="sound"></button><label><output aria-hidden="true"></output><input type="range" aria-label="Громкость" aria-orientation="vertical"></label><button id="toggle"></button></section>'
   const get=s=>doc.querySelector(s)
-  refs={c:get('canvas'),name:get('strong'),time:get('small'),button:get('button:last-child')}
+  const slider=get('input'),sound=get('#sound')
+  refs={c:get('canvas'),name:get('strong'),time:get('small'),button:get('#toggle'),sound,slider,pct:get('output')}
   get('button').onclick=()=>{window.focus();win.close()}
   refs.button.onclick=()=>$('#play').click()
-  doc.onkeydown=e=>{if(e.code==='Space'&&e.target.tagName!=='BUTTON'){e.preventDefault();if(!e.repeat)refs.button.click()}}
+  sound.onclick=()=>setVolume(level?0:previous)
+  slider.oninput=()=>setVolume(slider.valueAsNumber/100)
+  get('section').addEventListener('wheel',e=>{
+   if(e.ctrlKey||e.metaKey||!e.deltaY||!e.target.closest('#sound,label'))return
+   e.preventDefault()
+   const step=Math.min(4,Math.ceil(Math.abs(e.deltaY)*(e.deltaMode?1:1/30)))
+   const v=Math.min(100,Math.max(0,slider.valueAsNumber-Math.sign(e.deltaY)*step))
+   if(v!==slider.valueAsNumber)setVolume(v/100)
+  },{passive:false})
+  volume()
+  doc.onkeydown=e=>{if(e.code==='Space'&&!e.target.matches('button,input')){e.preventDefault();if(!e.repeat)refs.button.click()}}
   draw=refs.c.getContext('2d',{alpha:false})
   const current=win
   const fit=()=>{
@@ -125,10 +180,15 @@ const miniPlayer=(()=>{
   win.addEventListener('pagehide',()=>{
    observer.disconnect()
    current.removeEventListener('resize',fit)
-   if(win===current){refs=null;draw=null;win=null;trimSurface()}
+   if(win===current){
+    refs=null;draw=null;win=null
+    trimSurface()
+    // The opener may have become idle while the compact view had focus.
+    resetIdle()
+   }
   },{once:true})
   update();fit()
  }
  window.addEventListener('pagehide',()=>win?.close())
- return {open,update,wake,density,attach,get opened(){return !!refs}}
+ return {open,update,volume,wake,density,attach,get opened(){return !!refs}}
 })()
