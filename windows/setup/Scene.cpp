@@ -20,7 +20,7 @@ HWND surface,action,option,closeButton,proceed,cancel;
 ULONG_PTR token;
 ULONGLONG started;
 Page page;
-bool ru,desktop,upgrade,waiting,launch,motion,registered;
+bool ru,desktop,existingLink,upgrade,waiting,launch,motion,registered;
 int progress;
 float s;
 wchar_t version[40];
@@ -141,6 +141,9 @@ void paint(Graphics& g,double t) {
     emblem(g,t);
     text(g,heading(),0,222,W,47,29,grey(248),true);
     text(g,description(),10,271,W-20,32,15,grey(182));
+    if(page==Welcome && existingLink && !waiting)
+        text(g,tr(L"Ярлык на рабочем столе сохранится",L"Your desktop shortcut will stay in place"),
+            0,303,W,38,14,grey(183));
     if(page==Installing) {
         pill(g,grey(58),130,363,284,3);
         pill(g,grey(237),130,363,284*progress/1000.f,3);
@@ -151,9 +154,29 @@ void paint(Graphics& g,double t) {
         text(g,tail,10,411,W-20,24,12,grey(143));
     }
 }
-bool over(HWND b){
-    POINT pt;GetCursorPos(&pt);return WindowFromPoint(pt)==b;
-}
+// Animate only the changed control. The engraving, text and neighbouring
+// controls never need to be repainted just because the pointer crossed one.
+struct Hover {
+    float level=0,from=0;
+    bool inside=false;
+    ULONGLONG start=0;
+    void change(HWND h,bool entered){
+        if(inside==entered)return;
+        inside=entered;
+        from=level;
+        start=GetTickCount64();
+        if(motion)SetTimer(h,41,15,nullptr);
+        else {level=entered?1.f:0.f;InvalidateRect(h,nullptr,FALSE);}
+    }
+    void frame(HWND h){
+        float t=std::min(1.f,float(GetTickCount64()-start)/(inside?115.f:155.f));
+        float to=inside?1.f:0.f;
+        level=to+(from-to)*(1.f-t)*(1.f-t);
+        if(t>=1)KillTimer(h,41);
+        InvalidateRect(h,nullptr,FALSE);
+    }
+} feedback[3];
+Hover& feedbackFor(HWND h) { return feedback[h==action?0:h==option?1:2]; }
 void drawButton(const DRAWITEMSTRUCT& item){
     int width=item.rcItem.right,height=item.rcItem.bottom;
     Bitmap buffer(width,height,PixelFormat32bppPARGB);
@@ -163,24 +186,25 @@ void drawButton(const DRAWITEMSTRUCT& item){
     g.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
     g.ScaleTransform(s,s);
     float w=width/s,h=height/s;
-    bool hot=over(item.hwndItem),pressed=item.itemState&ODS_SELECTED;
+    float hot=feedbackFor(item.hwndItem).level;
+    bool pressed=item.itemState&ODS_SELECTED;
     bool focus=(item.itemState&ODS_FOCUS)&&!(item.itemState&ODS_NOFOCUSRECT);
     wchar_t label[160];
     GetWindowTextW(item.hwndItem,label,160);
     if(item.CtlID==Next) {
         if(focus)pill(g,grey(134),0,0,w,h);
         pill(g,grey(0),1.5f,1.5f,w-3,h-3);
-        pill(g,grey(pressed?192:hot?228:249),4,4,w-8,h-8);
+        pill(g,grey(pressed?192:249-int(21*hot)),4,4,w-8,h-8);
         text(g,label,0,-.5f,w,h,16,grey(7),true);
     } else if(item.CtlID==Cancel) {
-        if(hot||focus)pill(g,grey(35),0,0,w,h);
-        Pen pen(grey(hot?250:187),1.4f);
+        if(hot||focus)pill(g,grey(focus?35:int(35*hot)),0,0,w,h);
+        Pen pen(grey(187+int(63*hot)),1.4f);
         g.DrawLine(&pen,w/2-6,h/2-6,w/2+6,h/2+6);
         g.DrawLine(&pen,w/2+6,h/2-6,w/2-6,h/2+6);
     } else {
-        if(hot||focus)pill(g,grey(25),0,0,w,h);
+        if(hot||focus)pill(g,grey(focus?25:int(25*hot)),0,0,w,h);
         float shift=ru?25:39;
-        Pen p(grey(hot?250:172),1.15f);
+        Pen p(grey(172+int(78*hot)),1.15f);
         g.DrawRectangle(&p,shift,h*.5f-7,14.f,14.f);
         if(desktop) {
             p.SetWidth(1.6f);p.SetColor(grey(250));
@@ -192,15 +216,19 @@ void drawButton(const DRAWITEMSTRUCT& item){
     Graphics target(item.hDC);
     target.DrawImage(&buffer,0,0,width,height);
 }
+void shortcutLabel(){
+    SetWindowTextW(option,desktop?tr(L"Ярлык на рабочем столе, да",L"Desktop shortcut, on"):
+                                  tr(L"Ярлык на рабочем столе, нет",L"Desktop shortcut, off"));
+    InvalidateRect(option,nullptr,FALSE);
+}
 void labels(){
     SetWindowTextW(surface,heading());
     SetWindowTextW(action,page==Finished?tr(L"Открыть Sona",L"Open Sona"):
         waiting?tr(L"Проверить",L"Check again"):upgrade?tr(L"Обновить",L"Update"):tr(L"Установить",L"Install"));
-    SetWindowTextW(option,desktop?tr(L"Ярлык на рабочем столе, да",L"Desktop shortcut, on"):
-                                  tr(L"Ярлык на рабочем столе, нет",L"Desktop shortcut, off"));
+    shortcutLabel();
     SetWindowTextW(closeButton,tr(L"Закрыть",L"Close"));
     ShowWindow(action,page==Installing?SW_HIDE:SW_SHOWNA);
-    ShowWindow(option,page==Welcome&&!waiting?SW_SHOWNA:SW_HIDE);
+    ShowWindow(option,page==Welcome&&!waiting&&!existingLink?SW_SHOWNA:SW_HIDE);
     ShowWindow(closeButton,page==Installing?SW_HIDE:SW_SHOWNA);
     RedrawWindow(surface,nullptr,nullptr,RDW_INVALIDATE|RDW_UPDATENOW|RDW_ALLCHILDREN);
 }
@@ -211,20 +239,27 @@ LRESULT CALLBACK keyProc(HWND h,UINT m,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR){
     if(m==WM_KEYDOWN && w==VK_TAB){
         HWND items[]={action,option,closeButton};
         int i=h==option?1:h==closeButton?2:0;
-        do { i=(i+(GetKeyState(VK_SHIFT)<0?2:1))%3; } while(!IsWindowVisible(items[i])&&page!=Installing);
-        if(page!=Installing)SetFocus(items[i]);
+        for(int count=0;count<3 && page!=Installing;count++){
+            i=(i+(GetKeyState(VK_SHIFT)<0?2:1))%3;
+            if(IsWindowVisible(items[i])){SetFocus(items[i]);break;}
+        }
         return 0;
     }
     if(m==WM_KEYDOWN && (w==VK_ESCAPE||w==VK_RETURN)){
         PostMessageW(w==VK_ESCAPE?closeButton:h,BM_CLICK,0,0);
         return 0;
     }
-    if(m==WM_MOUSEMOVE){
+    auto& hover=feedbackFor(h);
+    if(m==WM_MOUSEMOVE&&!hover.inside){
         TRACKMOUSEEVENT tracking={sizeof(TRACKMOUSEEVENT),TME_LEAVE,h,0};
-        TrackMouseEvent(&tracking);
-        InvalidateRect(h,nullptr,FALSE);
+        if(TrackMouseEvent(&tracking))hover.change(h,true);
     }
-    if(m==WM_MOUSELEAVE)InvalidateRect(h,nullptr,FALSE);
+    if(m==WM_MOUSELEAVE)hover.change(h,false);
+    if(m==WM_TIMER && w==41){hover.frame(h);return 0;}
+    if((m==WM_SHOWWINDOW&&!w)||m==WM_NCDESTROY){
+        KillTimer(h,41);
+        hover=Hover{};
+    }
     if(m==WM_NCDESTROY)RemoveWindowSubclass(h,keyProc,1);
     return DefSubclassProc(h,m,w,l);
 }
@@ -261,9 +296,9 @@ LRESULT CALLBACK procedure(HWND h,UINT msg,WPARAM w,LPARAM l){
         case WM_DRAWITEM:drawButton(*reinterpret_cast<DRAWITEMSTRUCT*>(l));return TRUE;
         case WM_COMMAND:
             if(HIWORD(w)!=BN_CLICKED||page==Installing)return 0;
-            if(LOWORD(w)==Option){
+            if(LOWORD(w)==Option && page==Welcome && !existingLink && !waiting){
                 desktop=!desktop;
-                labels();return 0;
+                shortcutLabel();return 0;
             }
             if(LOWORD(w)==Next){
                 if(page==Welcome && (waiting||running())){
@@ -316,7 +351,7 @@ API OpenScene(HWND owner,HWND next,HWND back,int russian,int updating,int shortc
     RECT r;
     GetClientRect(owner,&r);
     s=std::min(r.right/float(W),r.bottom/float(H));
-    ru=russian!=0;upgrade=updating!=0;desktop=shortcut!=0;
+    ru=russian!=0;upgrade=updating!=0;desktop=(shortcut&1)!=0;existingLink=(shortcut&2)!=0;
     proceed=next;cancel=back;started=GetTickCount64();
     waiting=running();
     wcscpy_s(version,build);

@@ -81,6 +81,9 @@ namespace Sona {
             idle.Tick+=SleepIfIdle;
             VisibleChanged+=VisibilityChanged;
             Resize+=VisibilityChanged;
+            // The first visible frame already owns the native launch view,
+            // even when loading the WebView2 runtime stalls the UI thread.
+            Load+=(_,e)=>BeginOpening();
             Shown+=Initialize;
 #if SONA_SMOKE
             Shown+=TestWindow;
@@ -171,11 +174,8 @@ namespace Sona {
             bool Obsolete()=>disposingNow || IsDisposed || view!=browser;
             try {
                 var folder=Path.Combine(DataFolder,"Profile");
-                // Start WebView2 as early as possible, then let the cover paint
-                // while the runtime initialises its first profile.
-                var create=CoreWebView2Environment.CreateAsync(null,folder);
                 opening?.Update();
-                var env=await create;
+                var env=await CoreWebView2Environment.CreateAsync(null,folder);
                 if(Obsolete())return;
                 MarkLaunch("environment");
                 await view.EnsureCoreWebView2Async(env);

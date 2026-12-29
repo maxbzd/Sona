@@ -49,8 +49,26 @@ namespace Sona {
             readonly Font word,small;
             readonly float s;
             readonly Action done;
+#if SONA_SMOKE
+            // Exercise motion in an isolated build even when CI runs with
+            // desktop effects disabled. The release follows Windows settings.
+            readonly bool motion=true;
+            public int revealFrames;
+            public long biggestStep;
+            long lastPose;
+#else
             readonly bool motion=Ink.Motion;
-            long fadeAt=-1;
+#endif
+            long fadeAt=-1,previous,position;
+            long Position(){
+                // Count elapsed time, but never jump straight to the end of
+                // a stroke after cold WebView startup or a monitor change.
+                var now=time.ElapsedMilliseconds;
+                long dt=now-previous;
+                previous=now;
+                position+=position<760 || (fadeAt>=0 && position>=fadeAt) ? Math.Min(42,dt) : dt;
+                return position;
+            }
             public Opening(float scale,Action finished) {
                 s=scale;done=finished;
                 BackColor=Color.Black;
@@ -63,8 +81,13 @@ namespace Sona {
                 word=Ink.Face(17*s,true);
                 small=Ink.Face(14*s);
                 tick.Tick+=(_,e)=>{
-                    if(fadeAt>=0 && time.ElapsedMilliseconds>=fadeAt+180){tick.Stop();done();return;}
-                    long elapsed=time.ElapsedMilliseconds;
+                    if(!Visible || FindForm()?.WindowState==FormWindowState.Minimized){
+                        if(fadeAt>=0){tick.Stop();done();}
+                        else tick.Interval=150;
+                        return;
+                    }
+                    long elapsed=Position();
+                    if(fadeAt>=0 && elapsed>=fadeAt+180){tick.Stop();done();return;}
                     if(fadeAt<0 && !motion && elapsed>3100)tick.Stop();
                     else if(fadeAt<0 && (!motion || elapsed>760 && elapsed<3100))tick.Interval=120;
                     else if(fadeAt<0 && elapsed>3450)tick.Interval=50;
@@ -76,7 +99,7 @@ namespace Sona {
             public void Finish(bool hidden) {
                 if(fadeAt>=0)return;
                 if(hidden || !motion){done();return;}
-                fadeAt=Math.Max(760,time.ElapsedMilliseconds);
+                fadeAt=Math.Max(760,Position());
                 tick.Interval=15;
                 tick.Start();
             }
@@ -85,7 +108,15 @@ namespace Sona {
                 // Begin at the first actual paint, not at control construction.
                 // On a cold machine the runtime can take a while to initialise.
                 if(!time.IsRunning)time.Start();
-                Draw(e.Graphics,time.ElapsedMilliseconds,motion);
+                var stamp=Position();
+#if SONA_SMOKE
+                if(stamp<=700 && stamp>lastPose){
+                    biggestStep=Math.Max(biggestStep,stamp-lastPose);
+                    revealFrames++;
+                    lastPose=stamp;
+                }
+#endif
+                Draw(e.Graphics,stamp,motion);
             }
             void Draw(Graphics g,long ms,bool animate) {
                 double t=animate?Math.Min(ms/680d,1):1;

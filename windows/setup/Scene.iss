@@ -32,7 +32,7 @@ end;
 
 procedure InitializeWizard;
 var
-  Prev: Boolean;
+  Prev, ExistingLink: Boolean;
 begin
   if WizardSilent then Exit;
   OldBorder := WizardForm.BorderStyle;
@@ -44,10 +44,11 @@ begin
   WizardForm.ClientWidth := ScaleX(544);
   WizardForm.ClientHeight := ScaleX(454);
   Prev := FileExists(AddBackslash(WizardDirValue) + 'Sona.exe');
-  DesktopChoice := WizardIsTaskSelected('desktopicon') or FileExists(ExpandConstant('{userdesktop}\Sona.lnk'));
+  ExistingLink := FileExists(ExpandConstant('{userdesktop}\Sona.lnk'));
+  DesktopChoice := WizardIsTaskSelected('desktopicon') and not ExistingLink;
   try
     Visual := OpenScene(WizardForm.Handle, WizardForm.NextButton.Handle, WizardForm.CancelButton.Handle,
-      Ord(ActiveLanguage = 'ru'), Ord(Prev), Ord(DesktopChoice), '{#ShortVersion}') = 1;
+      Ord(ActiveLanguage = 'ru'), Ord(Prev), Ord(DesktopChoice) + 2 * Ord(ExistingLink), '{#ShortVersion}') = 1;
     Loaded := True;
   except
     Log('Sona scene unavailable. Using the standard setup wizard.');
@@ -68,6 +69,7 @@ end;
 function DesktopSelected: Boolean;
 begin
   if Visual then Result := DesktopChoice else Result := WizardIsTaskSelected('desktopicon');
+  if FileExists(ExpandConstant('{userdesktop}\Sona.lnk')) then Result := False;
 end;
 
 function NextButtonClick(PageID: Integer): Boolean;

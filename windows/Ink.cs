@@ -2,12 +2,23 @@ using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Windows.Forms;
+using System.Runtime.InteropServices;
 
 namespace Sona {
     // The same paths are used at small sizes in the frame and in the flyout.
     static class Ink {
         public static Color Grey(int light) => Color.FromArgb(light,light,light);
-        public static bool Motion => !SystemInformation.HighContrast && SystemInformation.IsMenuAnimationEnabled;
+        [DllImport("user32.dll",EntryPoint="SystemParametersInfoW")]
+        static extern bool SystemParametersInfo(uint action,uint param,out bool value,uint flags);
+        public static bool Motion {
+            get {
+                // Desktop animation is a different preference from menu fade.
+                if(SystemInformation.HighContrast)return false;
+                const uint GetClientAreaAnimation=0x1042;
+                return SystemParametersInfo(GetClientAreaAnimation,0,out bool enabled,0)
+                    ? enabled : SystemInformation.IsMenuAnimationEnabled;
+            }
+        }
         public static Font Face(float pixels, bool bold=false) =>
             new Font(bold?"Segoe UI Semibold":"Segoe UI",pixels,FontStyle.Regular,GraphicsUnit.Pixel);
 

@@ -49,7 +49,7 @@ namespace Sona {
         async void TestWindow(object sender,EventArgs e) {
             var report="smoke.txt";
             try {
-                var cold=Stopwatch.StartNew();
+                var cover=opening;
                 await Task.Delay(360);
                 if(opening!=null){
                     Snap(this,"opening");
@@ -57,7 +57,9 @@ namespace Sona {
                 }
                 await Until(()=>ready && opening==null,"WebView2 and first paint");
                 if(!servedFromApp)throw new Exception("Fresh profile waited for the network document");
-                string startInfo=$" Embedded UI visible {cold.ElapsedMilliseconds} ms.{launchTimes}.";
+                if(cover==null || cover.revealFrames<6)
+                    throw new Exception("Logo skipped on launch "+cover?.revealFrames);
+                string startInfo=$" Ready in {loadWatch.ElapsedMilliseconds} ms. Logo {cover.revealFrames} frames, largest step {cover.biggestStep} ms.{launchTimes}.";
                 Exception frameFailure=null;
                 try { await CheckFrame(); }catch(Exception error){frameFailure=error;}
                 await CheckFlyout("tray",true);

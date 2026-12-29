@@ -79,6 +79,9 @@ foreach ($step in 'cancel','setup','upgrade') {
     continue
   }
   Save-View $p "$step-start"
+  if ($upgrade -and [SonaWizard]::IsWindowVisible([SonaWizard]::GetDlgItem($p,302))) {
+    throw 'Offered to recreate an existing shortcut'
+  }
   if (!$upgrade) {
     Press-Button $p 302
     Start-Sleep -Milliseconds 530
