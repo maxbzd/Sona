@@ -8,9 +8,15 @@
 
 [Скачать SonaSetup.exe для Windows 10/11 x64](https://github.com/maxbzd/Sona/releases/latest/download/SonaSetup.exe) · [ZIP и контрольные суммы](https://github.com/maxbzd/Sona/releases/latest)
 
-Запустите установщик и откройте Sona из меню «Пуск». Администраторские права не нужны. Первый запуск требует интернета, .NET Framework 4.8 и Microsoft Edge WebView2. Файл без цифровой подписи издателя. [Мини-плеер, управление из трея и обновления](windows/README.md).
+Запустите установщик и откройте Sona из меню «Пуск». Администраторские права не нужны. Требуются .NET Framework 4.8 и Microsoft Edge WebView2. Файл без цифровой подписи издателя. [Виджет, управление из трея и обновления](windows/README.md).
 
-### Установка через браузер
+## Установка на Mac
+
+[Скачать Sona для macOS 13+](https://github.com/maxbzd/Sona/releases/latest/download/Sona-macOS.dmg) · [Контрольные суммы](https://github.com/maxbzd/Sona/releases/latest)
+
+Образ подходит для Apple Silicon и Intel. Перетащите Sona в «Программы». Подпись локальная, без Developer ID и нотарификации Apple. Gatekeeper может заблокировать запуск. [Панель в строке меню, мини-плеер и виджет](macos/README.md).
+
+## Установка через браузер
 
 Откройте [Sona](https://maxbzd.github.io/Sona/) в Chrome или Edge и нажмите значок установки в адресной строке. В Edge команда также доступна в меню «Приложения». Плеер открывается в отдельном окне. Меню ярлыка в поддерживаемых браузерах позволяет открыть фокус, таймер фокуса, сон или тоны.
 

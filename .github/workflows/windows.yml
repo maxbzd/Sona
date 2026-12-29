@@ -89,26 +89,42 @@ jobs:
           name: Sona-Windows-x64
           path: dist/
           if-no-files-found: error
+  # Both downloads live under /releases/latest. Publish them together at
+  # the same commit, after testing both native Mac architectures.
+  macos:
+    if: startsWith(github.ref, 'refs/tags/windows-v')
+    uses: ./.github/workflows/macos.yml
   publish:
     if: startsWith(github.ref, 'refs/tags/windows-v')
-    needs: build
+    needs: [build, macos]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v6
         with:
-          sparse-checkout: windows
+          sparse-checkout: |
+            windows
+            macos
           persist-credentials: false
       - uses: actions/download-artifact@v7
         with:
           name: Sona-Windows-x64
           path: dist
-      - name: Publish verified Windows installers
+      - uses: actions/download-artifact@v7
+        with:
+          name: Sona-macOS-Universal-macos-26
+          path: dist
+      - name: Publish the verified desktop downloads
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' windows/Sona.csproj)
           test "windows-v$version" = "$GITHUB_REF_NAME"
-          (cd dist && sha256sum -c SHA256SUMS.txt)
-          gh release create "$GITHUB_REF_NAME" --verify-tag --latest --title "Sona для Windows · $version" --notes-file windows/RELEASE.md dist/*
+          mac=$(python3 -c 'import plistlib; print(plistlib.load(open("macos/Info.plist","rb"))["CFBundleShortVersionString"])')
+          cd dist
+          sha256sum -c SHA256SUMS.txt
+          sha256sum -c SHA256-Mac.txt
+          gh release create "$GITHUB_REF_NAME" --verify-tag --latest \
+            --title "Sona · Windows $version и macOS $mac" --notes-file ../windows/RELEASE.md \
+            SonaSetup.exe Sona-Portable-x64.zip Sona-macOS.dmg SHA256SUMS.txt SHA256-Mac.txt
