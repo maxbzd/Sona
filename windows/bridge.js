@@ -164,6 +164,14 @@
       }
       return
     }
+    if(typeof data==='string' && /^volume:(?:100|[1-9]?\d)$/.test(data)){
+      const percent=Number(data.slice(7))
+      if(vol.valueAsNumber!==percent){
+        vol.value=String(percent)
+        vol.dispatchEvent(new Event('input',{bubbles:true}))
+      }
+      return
+    }
     if(['framed','window','full'].includes(data)){
       const full=data==='full'
       root.toggleAttribute('data-hostfull',full)
@@ -234,6 +242,7 @@
     }
     post('audio',play.dataset.icon==='pause'||play.classList.contains('pending')?'playing':'paused')
     post('volume',mute.dataset.icon==='muted'?'muted':'audible')
+    post('level','volume:'+vol.value)
     const save=id('saveSounds')
     post('offline',save?.dataset.state==='busy'?'busy':'idle')
     if(save)post('saved',save.dataset.state==='saved'?'saved':'downloads')
@@ -242,6 +251,9 @@
   const observer=new MutationObserver(sync)
   observer.observe(id('play'),{attributes:true,attributeFilter:['data-icon','class']})
   observer.observe(mute,{attributes:true,attributeFilter:['data-icon']})
+  // value is a property, not an attribute. The accessible percent label
+  // also changes on mode recall, unmute and an external volume action.
+  if(id('volumePct'))observer.observe(id('volumePct'),{childList:true})
   observer.observe(id('modeTitle'),{childList:true,subtree:true,characterData:true})
   observer.observe(id('remain'),{childList:true,subtree:true,characterData:true})
   observer.observe(id('progress'),{attributes:true,attributeFilter:['hidden']})

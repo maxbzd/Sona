@@ -64,9 +64,14 @@ extension Sona {
             _ = try await view.evaluateJavaScript("document.querySelector('#close').click();true")
             try await until("dismiss"){ !model.editing }
             act("mute")
-            try await until("mute"){ model.muted }
+            try await until("mute"){ model.muted && model.volume == 0 }
             act("mute")
-            try await until("unmute"){ !model.muted }
+            try await until("unmute"){ !model.muted && model.volume > 0 }
+            model.command("volume:36")
+            try await until("panel volume"){ model.volume == 36 }
+            try await js("level===0.36 && document.querySelector('#vol').value==='36'")
+            _ = try await view.evaluateJavaScript("setVolume(0.62);true")
+            try await until("volume return"){ model.volume == 62 }
             act("play")
             try await js("playing && !loading && unit?.current?.hz===528")
             try await until("clock"){model.playing && (model.remaining ?? 1500) < 1500}

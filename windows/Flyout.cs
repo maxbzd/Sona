@@ -7,6 +7,7 @@ namespace Sona {
         readonly ContextMenuStrip commands;
         NowPlaying card;
         bool silenced;
+        int levelPercent=100;
         // The menu class reapplies its stock text/icon gutters during each
         // layout. A single control host must own every pixel, also at 150%.
         sealed class CardPopup : ContextMenuStrip {
@@ -46,6 +47,7 @@ namespace Sona {
             readonly Player app;
             readonly Surface pin,power,volume,back,listen,next,clock,small,show;
             readonly Font brand,title,desc,label;
+            public readonly LevelControl level;
             readonly float s;
             string heading="",status="",remainingText="";
             int ratio=-1;
@@ -54,7 +56,7 @@ namespace Sona {
                 app=owner;s=owner.scale;
                 AutoScaleMode=AutoScaleMode.None;
                 BackColor=Ink.Grey(16);
-                Size=new Size(P(324),P(242));
+                Size=new Size(P(324),P(282));
                 DoubleBuffered=true;
                 AccessibleName="Плеер Sona";
                 brand=Ink.Face(11*s,true);
@@ -68,15 +70,18 @@ namespace Sona {
                     return b;
                 }
                 void Dismiss()=>app.tray.ContextMenuStrip.Close();
-                volume=Add("volume","Выключить звук",12,119,42,42,()=>app.mute.PerformClick());
                 back=Add("prev","Предыдущий режим",69,119,42,42,()=>app.backMode.PerformClick());
                 listen=Add("play","Слушать",134,112,56,56,()=>app.play.PerformClick(),22);
                 listen.Primary=true;
                 next=Add("next","Следующий режим",213,119,42,42,()=>app.nextMode.PerformClick());
-                clock=Add("timer","Таймер",270,119,42,42,()=>{Dismiss();app.OpenDetails();});
-                small=Add("mini","Мини-плеер",10,189,153,42,()=>{Dismiss();app.SetMini(!app.mini);});
+                volume=Add("volume","Выключить звук",12,170,42,42,()=>app.mute.PerformClick());
+                level=new LevelControl(s,n=>app.Send("volume:"+n)){BackColor=BackColor};
+                level.SetBounds(P(54),P(172),P(216),P(38));
+                Controls.Add(level);
+                clock=Add("timer","Таймер",270,170,42,42,()=>{Dismiss();app.OpenDetails();});
+                small=Add("mini","Мини-плеер",10,229,153,42,()=>{Dismiss();app.SetMini(!app.mini);});
                 small.DrawContent=(g,h)=>TextButton(g,small,app.mini?"Развернуть":"Мини-плеер",h,13,false);
-                show=Add("open","Открыть Sona",166,189,148,42,()=>{Dismiss();app.Restore();});
+                show=Add("open","Открыть Sona",166,229,148,42,()=>{Dismiss();app.Restore();});
                 show.DrawContent=(g,h)=>TextButton(g,show,"Открыть",h,32,true);
                 pin=Add("pin","Закрепить виджет",183,6,36,36,app.ToggleWidget,17);
                 power=Add("quit","Выйти из Sona",222,7,91,34,()=>{
@@ -119,7 +124,8 @@ namespace Sona {
                 listen.AccessibleName=app.play.Text;
                 small.AccessibleName=app.compact.Text;
                 clock.AccessibleName=app.details.Text;
-                volume.Enabled=listen.Enabled=app.ready;
+                level.Enabled=volume.Enabled=listen.Enabled=app.ready;
+                level.Receive(app.levelPercent);
                 clock.Enabled=app.ready&&!app.dialogOpen;
                 back.Enabled=next.Enabled=app.nextMode.Enabled;
                 small.Enabled=app.compact.Enabled;
@@ -148,8 +154,8 @@ namespace Sona {
                     if(ratio>0)Ink.Fill(g,Ink.Grey(225),new RectangleF(P(23),P(102),Math.Max(1,P(278)*ratio/1000),P(2)),s);
                 }
                 using(var line=new Pen(Ink.Grey(49),Math.Max(1,s))){
-                    g.DrawLine(line,P(22),P(180),P(302),P(180));
-                    g.DrawLine(line,P(164),P(200),P(164),P(220));
+                    g.DrawLine(line,P(22),P(220),P(302),P(220));
+                    g.DrawLine(line,P(164),P(240),P(164),P(260));
                     using(var edge=Ink.Rounded(new RectangleF(.5f,.5f,Width-1,Height-1),P(18)))
                         g.DrawPath(line,edge);
                 }

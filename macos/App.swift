@@ -323,7 +323,9 @@ final class Sona: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
         case "play","mute": if model.ready { send(command) }
         case "previousMode","followingMode":
             if model.ready && !model.locked && !model.editing { send(command) }
-        default: break
+        default:
+            if model.ready, command.hasPrefix("volume:"), let n = Int(command.dropFirst(7)),
+               (0...100).contains(n) { send("volume:"+String(n)) }
         }
     }
     private func fit(_ rect: NSRect) -> NSRect {

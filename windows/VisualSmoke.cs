@@ -92,8 +92,27 @@ namespace Sona {
                 }
                 await Until(()=>silenced,"tray mute");
                 if(!menu.Visible)throw new Exception("Volume dismissed tray");
+                await Until(()=>card.level.Level==0,"volume slider mute");
                 mute.PerformClick();
-                await Until(()=>!silenced,"tray sound");
+                await Until(()=>!silenced && card.level.Level>0,"tray sound");
+                var slider=card.level;
+                var initial=slider.Level;
+                void Pointer(int msg,int x){
+                    SendMessage(slider.Handle,msg,(IntPtr)(msg==0x202?0:1),(IntPtr)((slider.Height/2<<16)|x));
+                }
+                Pointer(0x201,Px(30));
+                Pointer(0x200,slider.Width/2);
+                Pointer(0x202,slider.Width/2);
+                await Until(()=>levelPercent==50 && slider.Level==50,"volume pointer");
+                await Verify("level===0.5 && document.querySelector('#vol').value==='50'");
+                await browser.CoreWebView2.ExecuteScriptAsync("setVolume(0.31)");
+                await Until(()=>slider.Level==31,"volume from player");
+                Snap(menu,"volume");
+                SendMessage(slider.Handle,0x20a,(IntPtr)(120<<16),IntPtr.Zero);
+                await Until(()=>slider.Level==35 && levelPercent==35,"volume wheel");
+                slider.AccessibilityObject.Value=initial+"%";
+                await Until(()=>levelPercent==initial,"volume accessibility");
+                if(!menu.Visible)throw new Exception("Changing level dismissed the tray");
             }
             menu.Close();
         }

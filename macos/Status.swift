@@ -8,6 +8,7 @@ final class Playback: ObservableObject {
     @Published var ready = false
     @Published var playing = false
     @Published var muted = false
+    @Published var volume = 100
     @Published var locked = false
     @Published var editing = false
     @Published var compact = false
@@ -42,6 +43,7 @@ final class Playback: ObservableObject {
         title = "Sona"
         playing = false
         muted = false
+        volume = 100
         locked = false
         editing = false
         completed = false
@@ -60,7 +62,9 @@ final class Playback: ObservableObject {
             completed = value == "clock:done"
             progress = 0
         default:
-            if value.hasPrefix("track:") {
+            if value.hasPrefix("volume:"), let n = Int(value.dropFirst(7)), (0...100).contains(n) {
+                if volume != n { volume = n }
+            } else if value.hasPrefix("track:") {
                 let name = value.dropFirst(6)
                 guard !name.isEmpty, name.utf16.count <= 43,
                       name.rangeOfCharacter(from: .controlCharacters) == nil else { return }
@@ -110,6 +114,28 @@ private struct MoveTarget: NSViewRepresentable {
     let open: () -> Void
     func makeNSView(context: Context) -> Grip { Grip(frame:.zero) }
     func updateNSView(_ view: Grip, context: Context) { view.open = open }
+}
+
+// Keep AppKit’s slider behaviour for VoiceOver, mouse and trackpad. While
+// dragging, the finger is the source of truth until the last page response.
+private struct VolumeStrip: View {
+    @ObservedObject var model: Playback
+    @State private var drag: Double?
+    @State private var tracking = false
+    var body: some View {
+        Slider(value:Binding(get: { drag ?? Double(model.volume) }, set: { next in
+            let percent = Int(next.rounded())
+            if tracking { drag = Double(percent) }
+            model.command("volume:"+String(percent))
+        }),in:0...100,step:1,onEditingChanged:{ isTracking in
+            tracking = isTracking
+            if !isTracking { drag = nil }
+        })
+        .tint(.white)
+        .controlSize(.small)
+        .accessibilityLabel("Громкость")
+        .accessibilityValue(String(Int(drag ?? Double(model.volume)))+"%")
+    }
 }
 
 struct IslandView: View {
@@ -191,18 +217,19 @@ struct IslandView: View {
                 }.frame(height: 2).padding(.top, 3)
             }.padding(.horizontal, 22).frame(height: 67)
             HStack(spacing: 0) {
-                key(model.muted ? "speaker.slash" : "speaker.wave.2",
-                    model.muted ? "Включить звук" : "Выключить звук","mute")
-                Spacer()
                 key("backward.end","Предыдущий режим","previousMode",disabled: model.editing || model.locked)
                 Spacer()
                 key(model.playing ? "pause.fill" : model.completed ? "arrow.clockwise" : "play.fill",
                     model.playing ? "Пауза" : model.completed ? "Повторить" : "Слушать","play",primary: true)
                 Spacer()
                 key("forward.end","Следующий режим","followingMode",disabled: model.editing || model.locked)
-                Spacer()
+            }.padding(.horizontal, 70).frame(height: 68).disabled(!model.ready)
+            HStack(spacing: 7) {
+                key(model.muted ? "speaker.slash" : "speaker.wave.2",
+                    model.muted ? "Включить звук" : "Выключить звук","mute")
+                VolumeStrip(model:model)
                 key("clock",model.clock.isEmpty ? "Таймер" : "Осталось "+model.clock,"details",disabled: model.editing)
-            }.padding(.horizontal, 12).frame(height: 72).disabled(!model.ready)
+            }.padding(.horizontal, 12).frame(height: 44).disabled(!model.ready)
             Divider().overlay(.white.opacity(0.13)).padding(.horizontal, 20)
             HStack(spacing: 2) {
                 link(model.compact ? "Развернуть" : "Мини-плеер","pip","mini",disabled: !model.ready || model.full || model.editing)
@@ -210,7 +237,7 @@ struct IslandView: View {
                 link("Открыть","arrow.up.right","open")
             }.padding(.horizontal, 11).frame(height: 51)
         }
-        .frame(width: 326, height: 246)
+        .frame(width: 326, height: 286)
         .foregroundStyle(.white)
         .background(Color(white: 0.054))
         .clipShape(RoundedRectangle(cornerRadius: 25, style: .continuous))
@@ -225,13 +252,13 @@ final class QuickPanel: NSPanel {
     var outside: Any?
     var inside: Any?
     let model: Playback
-    let size = NSSize(width: 326, height: 246)
+    let size = NSSize(width: 326, height: 286)
     private let widgetSize = NSSize(width: 332, height: 70)
     private let positionKey = "widget.frame"
 
     init(model: Playback) {
         self.model = model
-        super.init(contentRect: .init(origin: .zero, size: .init(width: 326, height: 246)),
+        super.init(contentRect: .init(origin: .zero, size: .init(width: 326, height: 286)),
                    styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         isFloatingPanel = true
         isReleasedWhenClosed = false

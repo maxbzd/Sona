@@ -136,6 +136,14 @@ namespace Sona {
                 case "muted": case "audible":silenced=command=="muted";mute.Text=silenced?"Включить звук":"Выключить звук";break;
                 case "busy": case "idle":busy=command=="busy";DownloadState();ScheduleSleep();return;
                 default:
+                    if(command.StartsWith("volume:",StringComparison.Ordinal)){
+                        if(command.Length<=10 && int.TryParse(command.Substring(7),System.Globalization.NumberStyles.None,
+                            System.Globalization.CultureInfo.InvariantCulture,out int n) && n<=100) {
+                            levelPercent=n;
+                            if(card?.Visible==true)card.level.Receive(n);
+                        }
+                        return;
+                    }
                     if(ReadClock(command))break;
                     if(!command.StartsWith("track:",StringComparison.Ordinal) || command.Length>49)return;
                     track=command.Substring(6).Trim();
