@@ -77,6 +77,7 @@ extension Sona {
             act("hold")
             try verify(model.pinned && panel.isVisible,"widget")
             try await pauseFor(320)
+            try verify(panel.frame.size == NSSize(width:332,height:70) && model.shortTitle.contains("528"),"widget fit")
             if let content = panel.contentView { try png(content,"widget") }
             window.performClose(nil)
             try await until("window close"){ !window.isVisible }

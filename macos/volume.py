@@ -17,4 +17,4 @@ show_sidebar = False
 icon_locations = {'Sona.app': (156,174), 'Applications': (444,174)}
 text_size = 13
 icon_size = 104
-background = '#080808'
+background = os.path.join(os.path.dirname(app),'Finder.png')

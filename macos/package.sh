@@ -39,19 +39,34 @@ fi
 build_player arm64 "$work/arm64" -whole-module-optimization
 build_player x86_64 "$work/x86_64" -whole-module-optimization
 xcrun lipo -create "$work/arm64" "$work/x86_64" -output "$contents/MacOS/Sona"
-xcrun lipo -verify_arch arm64 x86_64 "$contents/MacOS/Sona"
+xcrun lipo "$contents/MacOS/Sona" -verify_arch arm64 x86_64
 mkdir -p "$work/Sona.iconset"
-for n in 16 32 128 256 512; do
-    sips -z "$n" "$n" web/design/app/sona-512.png --out "$work/Sona.iconset/icon_$n"'x'"$n.png" >/dev/null
-    sips -z "$((n*2))" "$((n*2))" web/design/app/sona-512.png --out "$work/Sona.iconset/icon_$n"'x'"$n@2x.png" >/dev/null
-done
+xcrun swiftc -swift-version 5 -framework AppKit -framework QuartzCore -framework CoreText -framework ImageIO \
+    macos/Identity.swift macos/Artwork.swift -o "$work/render"
+"$work/render" "$work"
 iconutil -c icns "$work/Sona.iconset" -o "$contents/Resources/Sona.icns"
 codesign --force --sign - --timestamp=none "$app"
 codesign --verify --strict --deep --verbose "$app"
 plutil -lint "$contents/Info.plist"
 du -sh "$app"
 dmgbuild -s macos/volume.py -D app="$app" "Sona" "$root/dist/Sona-macOS.dmg"
-hdiutil verify "$root/dist/Sona-macOS.dmg"
+dmg="$root/dist/Sona-macOS.dmg"
+hdiutil verify "$dmg"
+if [[ "$*" == *--check* ]]; then
+    volume="$(mktemp -d "$work/test.XXXXXX")"
+    hdiutil attach "$dmg" -readonly -nobrowse -mountpoint "$volume"
+    trap 'hdiutil detach "$volume"' EXIT
+    test "$(readlink "$volume/Applications")" = /Applications
+    test -s "$volume/.background.tiff"
+    test -s "$volume/Sona.app/Contents/Resources/Sona.icns"
+    test -s "$volume/Sona.app/Contents/Resources/player.html"
+    codesign --verify --deep --strict --verbose "$volume/Sona.app"
+    xcrun lipo "$volume/Sona.app/Contents/MacOS/Sona" -verify_arch arm64 x86_64
+    cmp "$contents/MacOS/Sona" "$volume/Sona.app/Contents/MacOS/Sona"
+    hdiutil detach "$volume"
+    trap - EXIT
+    echo "::notice::Verified mounted image, Applications alias, Retina artwork, ad hoc signature and both architectures. $(stat -f %z "$dmg") bytes."
+fi
 (
     cd dist
     shasum -a 256 Sona-macOS.dmg | tee SHA256-Mac.txt

@@ -23,6 +23,15 @@ final class Playback: ObservableObject {
         return n >= 3600 ? String(format: "%d:%02d:%02d", n/3600, n/60%60, n%60) :
             String(format: "%d:%02d", n/60, n%60)
     }
+    var shortTitle: String {
+        let prefix = "Тоны Сольфеджио · "
+        if title.hasPrefix(prefix) { return "Сольфеджио · " + title.dropFirst(prefix.count) }
+        return title
+    }
+    var shortStatus: String {
+        if ready && !completed && muted { return playing ? "Без звука" : "Пауза · Без звука" }
+        return status
+    }
     var status: String {
         if !ready { return fault ? "Плеер недоступен" : "Загрузка…" }
         if completed { return "Сеанс завершён" }
@@ -123,11 +132,12 @@ struct IslandView: View {
     @ViewBuilder var body: some View {
         if model.pinned {
             HStack(spacing: 3) {
-                key(model.playing ? "pause.fill" : "play.fill",model.playing ? "Пауза" : "Слушать","play",primary:true,disabled:!model.ready)
+                key(model.playing ? "pause.fill" : model.completed ? "arrow.clockwise" : "play.fill",
+                    model.playing ? "Пауза" : model.completed ? "Повторить" : "Слушать","play",primary:true,disabled:!model.ready)
                 VStack(alignment:.leading,spacing:3) {
-                    Text(model.title).font(.system(size:14,weight:.medium)).lineLimit(1)
-                    Text((model.clock.isEmpty ? "" : model.clock + "   ·   ") + model.status)
-                        .font(.system(size:12)).monospacedDigit().lineLimit(1)
+                    Text(model.shortTitle).font(.system(size:14,weight:.medium)).lineLimit(1).minimumScaleFactor(0.84)
+                    Text((model.clock.isEmpty ? "" : model.clock + "   ·   ") + model.shortStatus)
+                        .font(.system(size:12)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.86)
                         .foregroundStyle(.white.opacity(0.71))
                     if model.remaining != nil {
                         GeometryReader { proxy in
@@ -223,6 +233,7 @@ final class QuickPanel: NSPanel {
         isMovableByWindowBackground = true
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
         let host = NSHostingView(rootView: IslandView(model: model))
+        host.sizingOptions = []
         host.frame = NSRect(origin: .zero, size: size)
         host.wantsLayer = true
         contentView = host
