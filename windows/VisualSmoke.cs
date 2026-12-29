@@ -1,0 +1,93 @@
+#if SONA_SMOKE
+using System;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+
+namespace Sona {
+    sealed partial class Player {
+        [DllImport("user32.dll",CharSet=CharSet.Unicode)]
+        static extern IntPtr SendMessage(IntPtr hwnd,int msg,IntPtr wp,IntPtr lp);
+        // Only a clean, disposable CI profile. Capture the test window,
+        // never the entire monitor. There is no capture code in a release.
+        void Snap(Control window,string name) {
+            Directory.CreateDirectory("visual");
+            var bounds=window.RectangleToScreen(window.ClientRectangle);
+            if(bounds.Width<=0 || bounds.Height<=0)throw new Exception("Invalid snapshot bounds "+name);
+            using(var bitmap=new Bitmap(bounds.Width,bounds.Height))
+            using(var g=Graphics.FromImage(bitmap)) {
+                g.CopyFromScreen(bounds.Location,Point.Empty,bounds.Size);
+                bitmap.Save(Path.Combine("visual",name+".png"),ImageFormat.Png);
+            }
+        }
+        async Task CheckFrame() {
+            if(!customFrame || FrameHeight<=0 || !badge.Visible || browser.Top!=FrameHeight)
+                throw new Exception("Title bar geometry "+FrameHeight+" "+browser.Top);
+            await Verify("document.documentElement.hasAttribute('data-frame') && !document.querySelector('.tools').offsetWidth");
+            await Task.Delay(430);
+            Snap(this,"window");
+            int Hit(int x,int y){
+                var p=PointToScreen(new Point(x,y));
+                return SendMessage(Handle,0x84,IntPtr.Zero,(IntPtr)((p.Y<<16)|(p.X&65535))).ToInt32();
+            }
+            if(Hit(Px(158),Px(18))!=2 || Hit(Px(158),Px(1))!=12 ||
+               Hit(maximise.Left+Px(12),Px(18))!=9)throw new Exception("Title bar hit targets");
+            var start=Bounds;
+            maximise.PerformClick();
+            await Until(()=>WindowState==FormWindowState.Maximized,"maximise");
+            await Task.Delay(270);
+            Snap(this,"maximised");
+            maximise.PerformClick();
+            await Until(()=>WindowState==FormWindowState.Normal,"restore");
+            if(Bounds!=start)throw new Exception($"Maximise changed placement {start} to {Bounds}");
+            quiet.PerformClick();
+            await Until(()=>quietView,"hide UI");
+            await Verify("document.body.classList.contains('cinema')");
+            await browser.CoreWebView2.ExecuteScriptAsync("document.querySelector('#restore').click()");
+            await Until(()=>!quietView,"restore UI");
+            screenView.PerformClick();
+            await Until(()=>full && Padding.Top==0,"full screen");
+            await Verify("document.documentElement.hasAttribute('data-hostfull')");
+            await browser.CoreWebView2.ExecuteScriptAsync("document.querySelector('#full').click()");
+            await Until(()=>!full && Padding.Top>0,"exit full screen");
+            await Verify("!!document.querySelector('#saveSounds')");
+            await Until(()=>download.Visible,"offline button");
+            download.PerformClick();
+            await Until(()=>dialogOpen && !compact.Enabled && !smallView.Enabled,"modal lock");
+            SetMini(true);
+            if(mini)throw new Exception("Modal lost to tray mini");
+            await browser.CoreWebView2.ExecuteScriptAsync("document.querySelector('#close').click()");
+            await Until(()=>!dialogOpen && compact.Enabled,"modal closed");
+            var size=Size;
+            Size=MinimumSize;
+            await Task.Delay(410);
+            if(badge.Bounds.IntersectsWith(download.Bounds)&&badge.Visible)throw new Exception("Narrow frame overlap");
+            Snap(this,"minimum");
+            Size=size;
+            await Task.Delay(200);
+        }
+        async Task CheckFlyout(string name,bool interact) {
+            var menu=tray.ContextMenuStrip;
+            menu.Show(PointToScreen(new Point(25,45)));
+            await Until(()=>card!=null && card.Visible && menu.Visible,"tray control surface");
+            await Task.Delay(190);
+            Snap(menu,name);
+            if(card.Width>menu.Width||card.Height>menu.Height)throw new Exception($"Tray clipped: {card.Size} in {menu.Size}");
+            if(interact) {
+                foreach(Control c in card.Controls){
+                    var b=c as Surface;
+                    if(b?.Glyph=="volume"){b.PerformClick();break;}
+                }
+                await Until(()=>silenced,"tray mute");
+                if(!menu.Visible)throw new Exception("Volume dismissed tray");
+                mute.PerformClick();
+                await Until(()=>!silenced,"tray sound");
+            }
+            menu.Close();
+        }
+    }
+}
+#endif

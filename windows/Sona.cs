@@ -50,14 +50,16 @@ namespace Sona {
             Icon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);
             BackColor = Color.Black;
             using(var screen=Graphics.FromHwnd(IntPtr.Zero))scale=screen.DpiX/96f;
-            MinimumSize=SizeFromClientSize(Pixels(324,280));
+            MinimumSize=SizeFromClientSize(Pixels(324,customFrame?316:280));
             var initial=Pixels(1180,800);
             var workArea=Screen.PrimaryScreen.WorkingArea;
             Size=new Size(Math.Min(initial.Width,workArea.Width),Math.Min(initial.Height,workArea.Height));
             StartPosition = FormStartPosition.CenterScreen;
             LoadLayout();
             Controls.Add(browser);
-            var menu = CreateMenu();
+            BuildFrame();
+            guard.Tick+=LoadingTimeout;
+            var menu=commands=CreateMenu();
             menu.Items.Add("Открыть Sona",null,(_,e)=>Restore());
             compact = new ToolStripMenuItem("Мини-плеер",null,(_,e)=>SetMini(!mini));
             menu.Items.Add(compact);
@@ -70,7 +72,7 @@ namespace Sona {
             mute=menu.Items.Add("Выключить звук",null,(_,e)=>Send("mute"));
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Выйти",null,(_,e)=>{exiting=true;Close();});
-            tray = new NotifyIcon { Icon=Icon, Text="Sona", ContextMenuStrip=menu, Visible=true };
+            tray = new NotifyIcon { Icon=Icon, Text="Sona", ContextMenuStrip=BuildFlyout(), Visible=true };
             tray.MouseClick+=(_,e)=>{
                 if(e.Button==MouseButtons.Left)Reveal();
                 if(e.Button==MouseButtons.Middle)play.PerformClick();
@@ -100,7 +102,7 @@ namespace Sona {
             Activate();
         }
         void SetMini(bool value) {
-            if(!ready || full || value==mini)return;
+            if(!ready || full || value==mini || (value && dialogOpen))return;
             Show();
             if(WindowState==FormWindowState.Minimized)WindowState=lastState;
             mini=value;
@@ -109,7 +111,7 @@ namespace Sona {
                 WindowState=FormWindowState.Normal;
                 previous=Bounds;
                 var area=Screen.FromControl(this).WorkingArea;
-                var size=SizeFromClientSize(Pixels(380,310));
+                var size=SizeFromClientSize(Pixels(380,customFrame?346:310));
                 Bounds=Fit(compactBounds.IsEmpty?new Rectangle(area.Right-size.Width-20,area.Bottom-size.Height-20,size.Width,size.Height):compactBounds);
             } else {
                 compactBounds=WindowState==FormWindowState.Normal?Bounds:RestoreBounds;
@@ -117,6 +119,7 @@ namespace Sona {
                 Bounds=Fit(previous);
                 WindowState=was;
             }
+            LayoutFrame();
             TopMost=value&&pinned;
             compact.Text=value?"Развернуть":"Мини-плеер";
             Send(value?"mini":"normal");
@@ -124,7 +127,7 @@ namespace Sona {
             Activate();
         }
         void FullScreen(bool on) {
-            if(full==on)return;
+            if(full==on || mini)return;
             full=on;
             UpdateTray();
             if(on) {
@@ -138,6 +141,11 @@ namespace Sona {
                 Bounds=normal;
                 WindowState=beforeFull;
             }
+            LayoutFrame();
+            SendFrame();
+        }
+        void SendFrame(){
+            Send(full?"full":customFrame?"framed":"window");
         }
         void Send(string command) {
             if(!ready || disposingNow)return;
@@ -151,6 +159,7 @@ namespace Sona {
               catch(InvalidOperationException) { ShowRecovery(Stopped,true); }
         }
         async void Initialize(object sender,EventArgs e) {
+            BeginOpening();
             var view=browser;
             bool Obsolete()=>disposingNow || IsDisposed || view!=browser;
             try {
@@ -167,6 +176,9 @@ namespace Sona {
                 core.Settings.AreBrowserAcceleratorKeysEnabled=false;
                 core.Settings.AreHostObjectsAllowed=false;
                 core.Settings.IsPasswordAutosaveEnabled=false;
+                await core.AddScriptToExecuteOnDocumentCreatedAsync(
+                    "if(window===top && location.href==='https://maxbzd.github.io/Sona/')window.__sonaDesktop='windows'");
+                if(Obsolete() || recovery!=null)return;
                 core.NewWindowRequested+=(_,args)=>args.Handled=true;
                 core.PermissionRequested+=(_,args)=>args.State=CoreWebView2PermissionState.Deny;
                 core.DownloadStarting+=(_,args)=>args.Cancel=true;
@@ -174,13 +186,14 @@ namespace Sona {
                     if(Obsolete() || args.Uri!=Home){args.Cancel=true;return;}
                     navigation=args.NavigationId;
                     ResetPage();
+                    BeginOpening();
                 };
                 core.NavigationCompleted+=async (_,args)=>{
                     var id=args.NavigationId;
-                    if(Obsolete() || id!=navigation)return;
+                    if(Obsolete() || id!=navigation || recovery!=null)return;
                     if(!args.IsSuccess) { ShowRecovery(Offline);return; }
-                    if(core.Source!=Home || args.HttpStatusCode>=400) { ShowRecovery(Unavailable);return; }
                     try {
+                        if(core.Source!=Home || args.HttpStatusCode>=400) { ShowRecovery(Unavailable);return; }
                         string script;
                         using(var reader=new StreamReader(Assembly.GetExecutingAssembly().GetManifestResourceStream("Sona.bridge.js")))
                             script=reader.ReadToEnd();
@@ -188,7 +201,10 @@ namespace Sona {
                         if(Obsolete() || id!=navigation || recovery!=null)return;
                         if(result!="true") { ShowRecovery(Unavailable);return; }
                         ready=true;
+                        SendFrame();
                         UpdateTray();
+                        LayoutFrame();
+                        FirstPaint();
                         VisibilityChanged(this,EventArgs.Empty);
                         Send(mini?"mini":"normal");
                         if(mini)Send(pinned?"pinned":"unpinned");
@@ -205,9 +221,11 @@ namespace Sona {
                     if(!Obsolete() && ready)FullScreen(core.ContainsFullScreenElement);
                 };
                 core.WebMessageReceived+=(_,args)=>{
-                    if(Obsolete() || recovery!=null || args.Source!=Home || core.Source!=Home)return;
-                    try { OnCommand(args.TryGetWebMessageAsString()); }
+                    if(Obsolete() || recovery!=null || args.Source!=Home)return;
+                    try { if(core.Source==Home)OnCommand(args.TryGetWebMessageAsString()); }
                     catch(ArgumentException) { }
+                    catch(COMException) { ShowRecovery(Stopped,true); }
+                    catch(InvalidOperationException) { ShowRecovery(Stopped,true); }
                 };
                 core.Navigate(Home);
             } catch(Exception) {
@@ -226,8 +244,8 @@ namespace Sona {
             base.OnFormClosing(e);
         }
         protected override void Dispose(bool disposing) {
-            if(disposing) { disposingNow=true;idle.Dispose();ReleaseTaskbar(); }
-            if(disposing && tray!=null){tray.Visible=false;tray.ContextMenuStrip?.Dispose();tray.Dispose();}
+            if(disposing) { disposingNow=true;idle.Dispose();guard.Dispose();brandFace?.Dispose();ReleaseTaskbar(); }
+            if(disposing && tray!=null){tray.Visible=false;var popup=tray.ContextMenuStrip;tray.ContextMenuStrip=null;popup?.Dispose();if(commands!=popup)commands.Dispose();tray.Dispose();}
             base.Dispose(disposing);
         }
     }

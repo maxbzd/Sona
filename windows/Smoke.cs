@@ -43,7 +43,13 @@ namespace Sona {
         async void TestWindow(object sender,EventArgs e) {
             var report="smoke.txt";
             try {
-                await Until(()=>ready,"WebView2");
+                var cold=Stopwatch.StartNew();
+                await Task.Delay(360);
+                if(opening!=null)Snap(this,"opening");
+                await Until(()=>ready && opening==null,"WebView2 and first paint");
+                string startInfo=$" Visible {cold.ElapsedMilliseconds} ms.";
+                await CheckFrame();
+                await CheckFlyout("tray",true);
                 await Verify("!document.querySelector('#launch') && typeof selectMode==='function'");
                 await browser.CoreWebView2.ExecuteScriptAsync("selectMode(33,false)");
                 await Verify("mainIndex()===33 && !playing");
@@ -62,6 +68,8 @@ namespace Sona {
                 await browser.CoreWebView2.ExecuteScriptAsync("document.querySelector('#miniPin').click()");
                 await Until(()=>!TopMost && !pinned,"unpin");
                 await Verify("document.querySelector('#miniPin').getAttribute('aria-pressed')==='false'");
+                await Task.Delay(320);
+                Snap(this,"mini");
                 var location=Bounds;
                 var outside=new System.Drawing.Rectangle(-24000,-16000,500,400);
                 if(!Screen.FromRectangle(Fit(outside)).WorkingArea.Contains(Fit(outside)))throw new Exception("Orphaned window");
@@ -79,6 +87,7 @@ namespace Sona {
                 await Verify("playing && !loading && unit?.current?.hz===528");
                 await Verify("/24:[0-5][0-9]/.test(document.querySelector('#miniCaption').innerText)");
                 await Until(()=>remaining<1500 && remaining>1480 && progress>0,"live timer");
+                await CheckFlyout("timer",false);
                 var stats=await Usage("mini");
                 Close();
                 await Until(()=>!Visible,"hide to tray");
@@ -125,11 +134,13 @@ namespace Sona {
                 foreach(bool replace in new[]{false,true}) {
                     ShowRecovery(Unavailable,replace);
                     if(ready || !retry.Visible || play.Enabled || browser.Visible)throw new Exception("Broken recovery UI");
+                    await Task.Delay(120);
+                    Snap(this,"recovery");
                     retry.PerformClick();
-                    await Until(()=>ready && recovery==null,"reconnect");
+                    await Until(()=>ready && opening==null && recovery==null,"reconnect");
                     await Verify("!!window.sonaStage && !playing && document.querySelectorAll('#miniCaption').length===1");
                 }
-                System.IO.File.WriteAllText(report,"PASS WebView2, recovery, local 528 Hz, mini, pin, volume, timer, tray, restore, suspend, wake."+stats);
+                System.IO.File.WriteAllText(report,"PASS frame, menu, modal, WebView2, recovery, local 528 Hz, mini, pin, volume, timer, tray, restore, suspend, wake."+startInfo+stats);
             }catch(Exception ex){
                 System.IO.File.WriteAllText(report,ex.ToString());
             }finally{

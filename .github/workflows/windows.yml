@@ -52,6 +52,14 @@ jobs:
             Write-Output "::error::$($result -replace '\r?\n',' ')"
             throw 'Windows smoke test failed'
           }
+      - name: Test window snapshots
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: Sona-Windows-UI
+          path: smoke/visual/
+          retention-days: 5
+          if-no-files-found: warn
       - uses: actions/upload-artifact@v6
         with:
           name: Sona-Windows-x64

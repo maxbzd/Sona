@@ -12,6 +12,7 @@ namespace Sona {
         FormWindowState lastState;
         bool pinned=true, active, busy, locked, suspendedPending;
         string track="";
+        bool saved;
         readonly Timer idle=new Timer { Interval=8000 };
         int generation;
 
@@ -52,9 +53,10 @@ namespace Sona {
         }
         void UpdateTray() {
             play.Enabled=mute.Enabled=ready;
-            compact.Enabled=ready&&!full;
-            nextMode.Enabled=backMode.Enabled=ready&&!locked;
+            compact.Enabled=ready&&!full&&!dialogOpen;
+            nextMode.Enabled=backMode.Enabled=ready&&!locked&&!dialogOpen;
             DisplayClock();
+            if(card?.Visible==true)card.Sync();
         }
         bool Background => !Visible || WindowState==FormWindowState.Minimized;
         bool CanSleep => ready && Background && !active && !busy && !exiting;
@@ -96,8 +98,23 @@ namespace Sona {
                 if(core!=null && (suspendedPending || core.IsSuspended))core.Resume();
             } catch(COMException) {} catch(InvalidOperationException) {} catch(NotImplementedException) {}
         }
+        void DownloadState(){
+            if(download==null)return;
+            download.Glyph=busy?"busy":saved?"saved":"save";
+            download.AccessibleName=busy?"Загрузка звуков":saved?"Сохранённые звуки":"Звуки без интернета";
+        }
         void OnCommand(string command) {
+            if(string.IsNullOrEmpty(command))return;
             switch(command) {
+                case "painted": painted=true;FirstPaint();return;
+                case "restoreWindow": Restore();return;
+                case "fullscreen": if(ready && !dialogOpen)FullScreen(!full);return;
+                case "leaveFull": if(full)FullScreen(false);return;
+                case "dialog": case "clear":dialogOpen=command=="dialog";LayoutFrame();break;
+                case "quiet": case "controls":quietView=command=="quiet";LayoutFrame();break;
+                case "saved": case "downloads":
+                    saved=command=="saved";hasDownloads=true;
+                    DownloadState();LayoutFrame();return;
                 case "mini": SetMini(!mini);return;
                 case "details": OpenDetails();return;
                 case "pin":
@@ -110,8 +127,8 @@ namespace Sona {
                     active=command=="playing";
                     ScheduleSleep();
                     break;
-                case "muted": case "audible":mute.Text=command=="muted"?"Включить звук":"Выключить звук";return;
-                case "busy": case "idle":busy=command=="busy";ScheduleSleep();return;
+                case "muted": case "audible":silenced=command=="muted";mute.Text=silenced?"Включить звук":"Выключить звук";break;
+                case "busy": case "idle":busy=command=="busy";DownloadState();ScheduleSleep();return;
                 default:
                     if(ReadClock(command))break;
                     if(!command.StartsWith("track:",StringComparison.Ordinal) || command.Length>49)return;

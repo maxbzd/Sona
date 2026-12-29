@@ -10,7 +10,8 @@ html,body{background:#000}
 #launch{position:fixed;inset:0;z-index:1000;display:grid;place-content:center;justify-items:center;text-align:center;background:black;color:white;font:14px system-ui;transition:opacity .36s}
 #launch .stamp{display:flex;gap:19px;align-items:center;font:600 17px Arial,sans-serif;letter-spacing:.46em}
 #launch svg{width:42px;height:42px}
-#launch path{stroke-dasharray:112}
+#launch path{stroke-dasharray:1}
+#launch:not(.visible) path{stroke-dashoffset:1}
 #launch.visible path{animation:inscribe .72s cubic-bezier(.3,0,.18,1)}
 #launch.done{opacity:0;pointer-events:none}
 #launch span{margin-top:22px;color:#bbb}
@@ -20,7 +21,7 @@ html,body{background:#000}
  #launch span,#launch a{position:absolute;top:calc(50% + 43px);margin:0}
  #launch a{top:calc(50% + 87px)}
 }
-@keyframes inscribe{from{stroke-dashoffset:112}}
+@keyframes inscribe{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
 @media(prefers-reduced-motion:reduce){#launch.visible path{animation:none}#launch{transition:none}}
 </style>
 <script>
@@ -37,8 +38,9 @@ addEventListener('error',bootError,true)
 <body>
 <div id="launch" role="status">
  <div class="stamp"><svg viewBox="0 0 64 64" fill="none" stroke="white" stroke-width="3.5" stroke-linecap="round" aria-hidden="true">
-  <path d="M48 14C27 5 9 24 22 32C29 36 39 28 45 33C56 42 36 60 16 50"/>
-  <path d="M12 39C24 50 34 33 42 40M22 24C30 31 40 14 52 25" stroke-opacity=".67"/>
+  <path pathLength="1" d="M48 14C27 5 9 24 22 32C29 36 39 28 45 33C56 42 36 60 16 50"/>
+  <path pathLength="1" d="M12 39C24 50 34 33 42 40" stroke-opacity=".67"/>
+  <path pathLength="1" d="M22 24C30 31 40 14 52 25" stroke-opacity=".67"/>
  </svg>SONA</div>
  <span hidden></span><a href="../design/" hidden onclick="location.reload();return false">Повторить</a>
  <noscript>Для запуска Sona включите JavaScript.</noscript>
@@ -47,8 +49,9 @@ addEventListener('error',bootError,true)
 ;(()=>{
  const cover=document.getElementById('launch'),label=cover.querySelector('span'),retry=cover.querySelector('a')
  const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
+ const native=window.__sonaDesktop==='windows'||window.__sonaDesktop==='macos'
  // Start the intro when the tab can actually paint, including background opens.
- const visible=new Promise(resolve=>{
+ const visible=native?Promise.resolve():new Promise(resolve=>{
   function begin(){
    if(document.hidden)return
    document.removeEventListener('visibilitychange',begin)
@@ -68,6 +71,7 @@ addEventListener('error',bootError,true)
  function clear(){clearTimeout(slow);clearTimeout(stalled)}
  window.showFailure=()=>{
   clear()
+  cover.classList.add('visible')
   label.hidden=retry.hidden=false
   label.textContent='Не удалось загрузить Sona'
  }
@@ -81,6 +85,7 @@ addEventListener('error',bootError,true)
   catch(error){console.error(error);window.showFailure();return}
   removeEventListener('error',bootError,true)
   window.showFailure=null
+  if(native){cover.remove();return}
   cover.classList.add('done')
   setTimeout(()=>cover.remove(),reduced?0:380)
  }

@@ -1,12 +1,22 @@
 // Fixed commands on the top-level Sona player. No filesystem or execution bridge.
 (()=>{
+  const mac=window.__sonaDesktop==='macos'&&window.webkit?.messageHandlers?.sona
   if (window.top!==window || location.origin!=='https://maxbzd.github.io' ||
-      location.pathname!=='/Sona/' || !window.chrome?.webview || !window.sonaStage?.left) return false
-  const host=window.chrome.webview
+      location.pathname!=='/Sona/' || (!mac&&!window.chrome?.webview) || !window.sonaStage?.left) return false
+  const host=mac||window.chrome.webview
+  const root=document.documentElement
+  const sendToPage=handler=>{
+    if(mac)window.__sonaCommand=data=>handler({data})
+    else host.addEventListener('message',handler)
+  }
   const id=name=>document.getElementById(name)
   const style=document.createElement('style')
   style.textContent=`
     html:not([data-mini]) #miniWindow{display:grid}
+    html[data-frame]:not([data-mini]) :is(.logo,.tools){display:none!important}
+    html[data-hostfull] #miniWindow{display:none!important}
+    html[data-mac] #full{display:grid}
+    html[data-mac][data-mini] header{left:18px!important}
     html[data-mini] :is(.logo,#current,#ribbon,#progress,#quickTimer,#afterSession,#allModes,#full,#cinema,#saveSounds,#exitHint){display:none!important}
     html[data-mini] header,html[data-mini] footer,html[data-mini] .tools,html[data-mini] .volume,html[data-mini] .transport{opacity:1!important;pointer-events:auto!important;transform:none!important;visibility:visible!important}
     html[data-mini] header{position:fixed!important;inset:5px 8px auto 16px!important;display:flex!important;align-items:center!important;gap:8px!important;z-index:4;isolation:isolate}
@@ -116,11 +126,18 @@
     }
     window.dispatchEvent(new Event('resize'))
   }
-  const toggle=()=>host.postMessage('mini')
+  if(mac)root.dataset.mac=''
+  const modal=()=>!!document.querySelector('dialog[open]')
+  const toggle=()=>{if(!modal())host.postMessage('mini')}
+  const desktop=mac||window.__sonaDesktop==='windows'
+  if(desktop)id('full').onclick=()=>host.postMessage('fullscreen')
   document.addEventListener('click',e=>{
     if(e.target.closest('#miniWindow')){e.preventDefault();e.stopImmediatePropagation();toggle()}
   },true)
   window.addEventListener('keydown',e=>{
+    if(e.key==='Escape'&&root.hasAttribute('data-hostfull')&&!modal()&&!document.body.classList.contains('cinema')){
+      e.preventDefault();e.stopImmediatePropagation();host.postMessage('leaveFull');return
+    }
     // Hiding the UI in the small window would make its only return button inert.
     if(compact()&&e.code==='KeyH'&&!e.ctrlKey&&!e.altKey&&!e.metaKey){
       e.preventDefault();e.stopImmediatePropagation();return
@@ -129,10 +146,28 @@
       e.preventDefault();e.stopImmediatePropagation();toggle()
     }
   },true)
-  host.addEventListener('message',({data})=>{
+  sendToPage(({data})=>{
+    if(data==='reveal'){
+      if(!document.hidden&&!matchMedia('(prefers-reduced-motion: reduce)').matches)
+        document.body.animate([{opacity:0},{opacity:1}],{duration:240,easing:'ease-out'})
+      return
+    }
+    if(['framed','window','full'].includes(data)){
+      const full=data==='full'
+      root.toggleAttribute('data-hostfull',full)
+      root.toggleAttribute('data-frame',data==='framed')
+      id('full').setAttribute('aria-label',full?'Свернуть':'На весь экран')
+      id('full').innerHTML=window.sonaStage.icon(full?'contract':'full')
+      return
+    }
+    if(data==='downloads'||data==='cinema'){
+      if(!modal()&&!compact())id(data==='downloads'?'saveSounds':'cinema')?.click()
+      return
+    }
     if(data==='mini'||data==='normal'){
       if(data==='mini'){
-        for(const d of document.querySelectorAll('dialog[open]'))d.close()
+        // Keep any in-progress edits even on a tray click racing a modal.
+        if(modal()){host.postMessage('restoreWindow');return}
         if(!id('restore').hidden)id('restore').click()
       }
       showCompact(data==='mini')
@@ -150,14 +185,20 @@
       if(!b.hidden&&!b.disabled)b.click()
     }
   })
-  let locked
+  let locked,editor,cinema
   function syncModes(){
     const classes=document.body.classList
     const next=classes.contains('inSession')||classes.contains('cinema')
     if(next!==locked)host.postMessage(next?'locked':'modes')
     locked=next
+    const editing=modal(),quiet=classes.contains('cinema')
+    if(editor!==editing)host.postMessage(editing?'dialog':'clear')
+    if(quiet!==cinema)host.postMessage(quiet?'quiet':'controls')
+    editor=editing
+    cinema=quiet
   }
   new MutationObserver(syncModes).observe(document.body,{attributes:true,attributeFilter:['class']})
+  new MutationObserver(syncModes).observe(document.body,{attributes:true,subtree:true,attributeFilter:['open']})
   syncModes()
   const sent=new Map()
   function post(key,value){
@@ -181,7 +222,9 @@
     }
     post('audio',play.dataset.icon==='pause'||play.classList.contains('pending')?'playing':'paused')
     post('volume',mute.dataset.icon==='muted'?'muted':'audible')
-    post('offline',id('saveSounds')?.dataset.state==='busy'?'busy':'idle')
+    const save=id('saveSounds')
+    post('offline',save?.dataset.state==='busy'?'busy':'idle')
+    if(save)post('saved',save.dataset.state==='saved'?'saved':'downloads')
     post('track','track:'+id('modeTitle').textContent.slice(0,43))
   }
   const observer=new MutationObserver(sync)
@@ -192,5 +235,21 @@
   observer.observe(id('progress'),{attributes:true,attributeFilter:['hidden']})
   if(id('saveSounds'))observer.observe(id('saveSounds'),{attributes:true,attributeFilter:['data-state']})
   sync()
+  if(desktop){
+    // Also support an older shell in the offline cache during an update.
+    function painted(){
+      const cover=id('launch')
+      if(cover && !document.hidden){
+        const observer=new MutationObserver(()=>{
+          if(!cover.isConnected){observer.disconnect();painted()}
+        })
+        observer.observe(cover.parentNode,{childList:true})
+        return
+      }
+      if(document.hidden)host.postMessage('painted')
+      else requestAnimationFrame(()=>requestAnimationFrame(()=>host.postMessage('painted')))
+    }
+    ;(document.fonts?.ready||Promise.resolve()).then(painted)
+  }
   return true
 })()

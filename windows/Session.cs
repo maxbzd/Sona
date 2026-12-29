@@ -36,9 +36,12 @@ namespace Sona {
             Restore();
             Send("details");
         }
-        void DisplayClock() {
+        string Digits() {
             var time=TimeSpan.FromSeconds(Math.Max(0,remaining));
-            var digits=time.ToString(remaining>=3600?@"h\:mm\:ss":@"m\:ss",CultureInfo.InvariantCulture);
+            return time.ToString(remaining>=3600?@"h\:mm\:ss":@"m\:ss",CultureInfo.InvariantCulture);
+        }
+        void DisplayClock() {
+            var digits=Digits();
             var suffix=completed?" · Завершено":active?"":" · Пауза";
             var name=ready && track.Length>0?"Sona · "+track:"Sona";
             var label=ready?name+suffix:name;
@@ -78,6 +81,7 @@ namespace Sona {
         uint lastBar;
         int lastProgress=-1;
         protected override void WndProc(ref Message message) {
+            if(FrameEvent(ref message))return;
             base.WndProc(ref message);
             if(message.Msg==TaskbarCreated && TaskbarCreated!=0 && !disposingNow) {
                 hasTaskbar=true;

@@ -14,7 +14,9 @@ namespace Sona {
             Dock=DockStyle.Fill,DefaultBackgroundColor=Color.Black,AllowExternalDrop=false
         };
         void ResetPage() {
-            ready=active=busy=locked=false;
+            ready=active=busy=locked=dialogOpen=quietView=hasDownloads=false;
+            saved=false;
+            LayoutFrame();
             ResetClock();
             track="";
             generation++;
@@ -32,11 +34,13 @@ namespace Sona {
         void RetryPage() {
             bool replace=recoverBrowser;
             CloseRecovery();
+            BeginOpening();
             if(replace) {
                 var old=browser;
                 browser=NewBrowser();
                 old.Dispose();
                 Controls.Add(browser);
+                opening.BringToFront();
                 Initialize(this,EventArgs.Empty);
             }else{
                 try {
@@ -58,6 +62,7 @@ namespace Sona {
             if(recovery!=null)return;
             ResetPage();
             if(full)FullScreen(false);
+            EndOpening();
             browser.Hide();
             recovery=new Panel { Dock=DockStyle.Fill,BackColor=Color.Black,ForeColor=Color.White };
             var logo=new Label { Text="S O N A",TextAlign=ContentAlignment.MiddleCenter,AutoSize=false };
