@@ -113,6 +113,12 @@ namespace Sona {
                     throw new Exception("Widget replaced or paused the player");
                 await Task.Delay(250);
                 Snap(widget,"widget");
+                foreach(Control button in widget.Controls)CheckPointer(button);
+                var pinnedWindow=widget;
+                var pinnedLocation=widget.Bounds;
+                await CheckFlyout("with-widget",false);
+                if(widget!=pinnedWindow || widget.Bounds!=pinnedLocation || !widget.Visible)
+                    throw new Exception("Tray menu displaced the pinned widget");
                 widget.listen.PerformClick();
                 await Until(()=>!active,"widget pause");
                 widget.listen.PerformClick();

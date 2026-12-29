@@ -126,7 +126,7 @@ jobs:
           path: dist
       - uses: actions/download-artifact@v7
         with:
-          name: Sona-macOS-Universal-macos-26
+          name: Sona-macOS-Universal-arm64
           path: dist
       - name: Publish the verified desktop downloads
         env:

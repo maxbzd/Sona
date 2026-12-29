@@ -11,6 +11,13 @@ namespace Sona {
     sealed partial class Player {
         [DllImport("user32.dll",CharSet=CharSet.Unicode)]
         static extern IntPtr SendMessage(IntPtr hwnd,int msg,IntPtr wp,IntPtr lp);
+        [DllImport("user32.dll")]
+        static extern IntPtr WindowFromPoint(Point point);
+        static void CheckPointer(Control target) {
+            var center=target.PointToScreen(new Point(target.Width/2,target.Height/2));
+            if(!target.Visible || !target.Enabled || WindowFromPoint(center)!=target.Handle)
+                throw new Exception("Blocked pointer target "+target.AccessibleName+" at "+center);
+        }
         // Only a clean, disposable CI profile. Capture the test window,
         // never the entire monitor. There is no capture code in a release.
         void Snap(Control window,string name) {
@@ -30,6 +37,8 @@ namespace Sona {
             await Task.Delay(430);
             await Verify("Number(getComputedStyle(document.body).opacity)===1");
             Snap(this,"window");
+            foreach(var button in new[]{badge,download,smallView,quiet,screenView,minimise,hideWindow})
+                CheckPointer(button);
             int Hit(int x,int y){
                 var p=PointToScreen(new Point(x,y));
                 return SendMessage(Handle,0x84,IntPtr.Zero,(IntPtr)((p.Y<<16)|(p.X&65535))).ToInt32();
@@ -76,6 +85,8 @@ namespace Sona {
             await Task.Delay(410);
             if(badge.Bounds.IntersectsWith(download.Bounds)&&badge.Visible)throw new Exception("Narrow frame overlap");
             Snap(this,"minimum");
+            foreach(var button in new[]{download,smallView,quiet,screenView,minimise,hideWindow})
+                CheckPointer(button);
             Size=size;
             await Task.Delay(200);
         }
@@ -88,6 +99,7 @@ namespace Sona {
             if(card.Location!=Point.Empty || card.Width!=menu.Width || menu.Height-card.Height!=1)
                 throw new Exception($"Tray clipped: {card.Bounds} in {menu.ClientRectangle}");
             if(interact) {
+                foreach(Control c in card.Controls)if(c.Enabled&&c.Visible)CheckPointer(c);
                 foreach(Control c in card.Controls){
                     var b=c as Surface;
                     if(b?.Glyph=="volume"){b.PerformClick();break;}
