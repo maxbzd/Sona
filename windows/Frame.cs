@@ -36,9 +36,6 @@ namespace Sona {
         Size normalSize,normalClient;
         bool restorePending;
         protected override void SetBoundsCore(int x,int y,int width,int height,BoundsSpecified specified){
-#if SONA_SMOKE
-            if(IsHandleCreated && Visible && !disposingNow)System.IO.File.AppendAllText("geometry.txt",$"Set {specified} {width}x{height} at {WindowState} current {Size} pending {restorePending} depth {positionChange} base {base.SizeFromClientSize(normalClient)} saved {normalSize}\n");
-#endif
             if(framed && restorePending && (specified & BoundsSpecified.Height)!=0 &&
                width==normalSize.Width && height==base.SizeFromClientSize(normalClient).Height)
                 height=normalSize.Height;

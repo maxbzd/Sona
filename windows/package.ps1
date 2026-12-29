@@ -34,6 +34,8 @@ try {
     $stream.Dispose()
   }
 } finally { $writer.Dispose(); $image.Dispose() }
+python -X utf8 ../tools/build_pages.py --desktop-entry bin/player.html.gz
+if ($LASTEXITCODE) { throw 'Could not package the first-run UI' }
 dotnet build Sona.csproj -c Release
 if ($LASTEXITCODE) { throw 'Build failed' }
 New-Item -ItemType Directory portable,../dist | Out-Null

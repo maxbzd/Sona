@@ -19,7 +19,17 @@ jobs:
         with:
           sparse-checkout: |
             /windows/
-            /web/design/app/sona-192.png
+            /tools/build_pages.py
+            /tools/pack-player.py
+            /web/design/*.html
+            /web/design/*.css
+            /web/design/*.svg
+            /web/design/*.js
+            /web/design/app/
+            /web/studio/*.js
+            /web/studio/long/data/catalog.js
+            /web/studio/*.woff2
+            /web/studio/Manrope-OFL.txt
           sparse-checkout-cone-mode: false
           persist-credentials: false
       - uses: actions/setup-dotnet@v5
@@ -67,9 +77,7 @@ jobs:
         uses: actions/upload-artifact@v6
         with:
           name: Sona-Windows-UI
-          path: |
-            smoke/visual/
-            smoke/geometry.txt
+          path: smoke/visual/
           retention-days: 5
           if-no-files-found: warn
       - uses: actions/upload-artifact@v6

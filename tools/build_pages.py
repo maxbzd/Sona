@@ -1,5 +1,6 @@
 """Build the public Sona player from the tracked web distribution only."""
 import argparse
+import gzip
 import hashlib
 import json
 from pathlib import Path
@@ -48,18 +49,26 @@ def offline_index():
     return json.dumps(files, separators=(',', ':')).encode()
 
 
-def build_shell(out):
+def player_document():
     subprocess.run([sys.executable, ROOT / 'tools/pack-player.py'], check=True)
-    bundle = (WEB / 'design/start.html').read_text(encoding='utf-8')
+    return (WEB / 'design/start.html').read_text(encoding='utf-8')
+
+
+def at_root(bundle):
+    # Identical bytes in the app and on Pages. Never package audio in an app.
+    root = bundle.replace('../studio/', './studio/').replace('../design/', './design/')
+    return installable(root, './').encode('utf-8')
+
+
+def build_shell(out):
+    bundle = player_document()
     (out / 'design').mkdir(parents=True, exist_ok=True)
     (out / '.nojekyll').touch()
     (out / 'lab').mkdir(exist_ok=True)
     for file in ['index.html', 'style.css', 'plan.mjs', 'deck.mjs', 'lab.mjs']:
         shutil.copyfile(WEB / 'lab' / file, out / 'lab' / file)
     (out / 'design/index.html').write_text(installable(bundle, '../'), encoding='utf-8')
-    # Resolve audio and icon URLs under the repository prefix on both routes.
-    root = bundle.replace('../studio/', './studio/').replace('../design/', './design/')
-    (out / 'index.html').write_text(installable(root, './'), encoding='utf-8')
+    (out / 'index.html').write_bytes(at_root(bundle))
     app = WEB / 'design/app'
     digest = hashlib.sha256((out / 'index.html').read_bytes())
     digest.update((out / 'design/index.html').read_bytes())
@@ -109,4 +118,15 @@ def build(out):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('output', type=Path)
-    build(parser.parse_args().output.resolve())
+    parser.add_argument('--desktop-entry', action='store_true', help='Pack just the root HTML for first launch')
+    args = parser.parse_args()
+    target = args.output.resolve()
+    if args.desktop_entry:
+        if target.name not in ('player.html', 'player.html.gz'):
+            parser.error('Expected player.html or player.html.gz')
+        document = at_root(player_document())
+        target.parent.mkdir(exist_ok=True, parents=True)
+        target.write_bytes(gzip.compress(document, mtime=0) if target.suffix == '.gz' else document)
+        print(f'Desktop entry: {target.stat().st_size:,} bytes')
+    else:
+        build(target)

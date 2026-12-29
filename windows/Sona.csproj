@@ -15,6 +15,7 @@
     <Deterministic>true</Deterministic>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="bin/player.html.gz" LogicalName="Sona.player.gz" Condition="Exists('bin/player.html.gz')" />
     <EmbeddedResource Include="bridge.js" LogicalName="Sona.bridge.js" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.3405.78" />
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies.net48" Version="1.0.3" PrivateAssets="all" />

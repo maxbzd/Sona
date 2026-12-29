@@ -47,7 +47,8 @@ namespace Sona {
                 await Task.Delay(360);
                 if(opening!=null)Snap(this,"opening");
                 await Until(()=>ready && opening==null,"WebView2 and first paint");
-                string startInfo=$" Visible {cold.ElapsedMilliseconds} ms.";
+                if(!servedFromApp)throw new Exception("Fresh profile waited for the network document");
+                string startInfo=$" Embedded UI visible {cold.ElapsedMilliseconds} ms.";
                 Exception frameFailure=null;
                 try { await CheckFrame(); }catch(Exception error){frameFailure=error;}
                 await CheckFlyout("tray",true);

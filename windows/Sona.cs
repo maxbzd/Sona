@@ -227,7 +227,7 @@ namespace Sona {
                     catch(COMException) { ShowRecovery(Stopped,true); }
                     catch(InvalidOperationException) { ShowRecovery(Stopped,true); }
                 };
-                core.Navigate(Home);
+                OpenPlayer(core);
             } catch(Exception) {
                 if(!Obsolete())ShowRecovery("Проверьте, что установлен Microsoft Edge WebView2 Runtime и доступна папка профиля.",true);
             }

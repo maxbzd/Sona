@@ -18,6 +18,12 @@ self.addEventListener('activate',event=>event.waitUntil((async()=>{
  await self.clients.claim()
 })()))
 async function navigate(request,key){
+ // Native windows should open from the installed shell immediately. A new
+ // worker stages updated pages in its own cache for the next launch.
+ if(request.headers.get('X-Sona-Window')==='1'){
+  const ready=await caches.match(key,{cacheName:version})
+  if(ready)return ready
+ }
  // Always try the current release first. Never delay a cold offline start
  // indefinitely on a network which is connected but unresponsive.
  let timeout
