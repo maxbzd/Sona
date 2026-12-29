@@ -254,6 +254,7 @@ async function sample(t,loop=true){
   // Bound retained PCM independently of clip length. Playing sources retain
   // their own buffers and can finish normally after cache eviction.
   result.bytes=decoded.length*decoded.numberOfChannels*4
+  result.buffer=decoded
   let size=0
   for(const [name,clip] of Array.from(cache).reverse()){
    if(!clip.bytes)continue
@@ -316,7 +317,8 @@ async function queueClip(u,item,when,overlap,decoded){
   // Use the audio clock so a user pause cannot consume the retry window.
   const guard=ctx.createConstantSource()
   guard.offset.value=0;guard.connect(u.low)
-  const incoming=sample(next.t,false)
+  // Nature repeats the same base. Reuse the live buffer even after eviction.
+  const incoming=next.t===item.t?Promise.resolve(b):sample(next.t,false)
   const key=next.t.file+'raw',cached=cache.get(key)
   const timeout=new Promise((_,reject)=>{guard.onended=()=>{
    if(cache.get(key)===cached)cache.delete(key)
@@ -354,6 +356,8 @@ async function queueClip(u,item,when,overlap,decoded){
 // channel balance. The only edits are skipping initial silence and a short
 // fade at the end of the loop. No frequency split or other layer is attached.
 async function playOriginal(u){
+ // Only in-flight decodes need to be shared. The active source retains the
+ // complete recording while playing or paused, including through its fade.
  if(!originalBuffer)originalBuffer=(async()=>{
   const bytes=window.focusAudio?fromBase64(window.focusAudio):await soundBytes('reference.mp3')
   const buffer=completeTake({offset:0,span:370.3},await ctx.decodeAudioData(bytes))
@@ -363,7 +367,7 @@ async function playOriginal(u){
    for(let i=0;i<fade;i++)pcm[pcm.length-1-i]*=i/fade
   }
   return buffer
- })().catch(e=>{originalBuffer=null;throw e})
+ })().finally(()=>{originalBuffer=null})
  const buf=await originalBuffer
  if(u.dead||u.serial!==revision)return
  const source=ctx.createBufferSource(),trim=ctx.createGain()
@@ -395,6 +399,7 @@ function sceneOptions(m,t){
 function init(){
  if(ctx)return
  ctx=new AudioContext({sampleRate:48000,latencyHint:'playback'})
+ ctx.addEventListener('statechange',trimPaused)
  // A unity path up to 0.82. Only exceptional mix peaks reach the soft knee.
  // No automatic make-up gain or envelope modulation of normal playback.
  const protect=ctx.createWaveShaper()
@@ -433,15 +438,18 @@ function fadeTail(u,now,before,span,at){
  u.clock.stop(end)
 }
 function releaseTail(u){
- u.clock.onended=null
+ if(u.clock){u.clock.onended=null;u.clock.disconnect()}
  tails.delete(u)
  u.sources.forEach(s=>{s.stop();s.disconnect()})
- u.bus.disconnect();u.volume?.disconnect();u.clock.disconnect()
+ u.bus.disconnect();u.volume?.disconnect()
 }
 function retire(u,before=0,blend=0,at=ctx.currentTime){
  if(!u||u.dead)return
  u.upcoming=null
- u.dead=true;u.request?.abort();u.startup?.abort()
+ u.dead=true;clearTimeout(u.trim);u.request?.abort();u.startup?.abort()
+ // The player owns a startup controller until the graph is discarded.
+ // An aborted build which never reached the output needs no audio fade.
+ if(u.startup&&!u.volume){releaseTail(u);return}
  const now=ctx.currentTime
  u.releaseBy=now+1.7
  const clock=u.clock=ctx.createConstantSource()
@@ -457,25 +465,59 @@ function retire(u,before=0,blend=0,at=ctx.currentTime){
   clock.stop(u.releaseBy)
  }
 }
+// The old layer can be re-enabled during its fade with no restart.
+// Afterwards keep its original loop phase but stop processing silent PCM.
+function trimBeds(u){
+ clearTimeout(u.trim)
+ if(u.dead)return
+ let delay=Infinity
+ u.layers.forEach((layer,i)=>{
+  if(!layer?.until||u.values[i])return
+  const left=layer.until-ctx.currentTime
+  if(left>0&&ctx.state!=='suspended'){delay=Math.min(delay,left);return}
+  layer.source.stop()
+  layer.source.disconnect()
+  layer.node.disconnect()
+  u.layers[i]=null
+  u.sources=u.sources.filter(s=>s!==layer.source)
+  cache.delete(elements[i].file+'loop')
+ })
+ if(Number.isFinite(delay))u.trim=setTimeout(()=>trimBeds(u),Math.max(120,delay*1000))
+}
 async function bed(u,t,i,v){
- let layer=u.layers[i]
- if(layer){ramp(layer.gain,v,.39);return}
+ const layer=u.layers[i]
+ if(layer){
+  if(!v&&layer.until)return
+  ramp(layer.node.gain,v,.39)
+  // Twelve time constants bring even a full-scale layer below -100 dB.
+  layer.until=v?0:ctx.currentTime+12*.39
+  return
+ }
  if(!v||u.loading.has(i))return
  u.loading.add(i)
  try{
   const b=await sample(t)
   if(u.dead)return
-  const s=ctx.createBufferSource();s.buffer=b;s.loop=true
-  layer=ctx.createGain();layer.gain.value=0;u.layers[i]=layer
-  s.connect(layer).connect(u.bus);s.start(0,Math.random()*b.duration)
-  u.sources.push(s);ramp(layer.gain,u.values[i]*u.factor,.55)
+  if(!u.values[i]){cache.delete(t.file+'loop');return}
+  const source=ctx.createBufferSource(),node=ctx.createGain()
+  source.buffer=b;source.loop=true
+  node.gain.value=0
+  u.layers[i]={node,source,until:0}
+  u.origins??=[]
+  const first=u.origins[i]==null
+  if(first)u.origins[i]=ctx.currentTime-Math.random()*b.duration
+  source.connect(node).connect(u.bus)
+  source.start(0,(ctx.currentTime-u.origins[i])%b.duration)
+  u.sources.push(source);ramp(node.gain,u.values[i]*u.factor,first?.55:.39)
  }finally{u.loading.delete(i)}
 }
 async function beds(u){
  const a=u.values
  u.factor=1/Math.sqrt(1+a.reduce((s,v)=>s+v*v,0))
  ramp(u.low.gain,field[0]*u.factor,.39)
- await Promise.all(a.map((v,i)=>bed(u,elements[i],i,v*u.factor)))
+ const work=a.map((v,i)=>bed(u,elements[i],i,v*u.factor))
+ trimBeds(u)
+ await Promise.all(work)
 }
 function filter(u){
  ramp(u.low.gain,(.5-tone[0])*16)
@@ -575,6 +617,15 @@ async function build(session){
  }catch(e){retire(u);if(serial===revision){console.error(e);pause();if(window.sonaStage?.failed)return window.sonaStage.failed();toast('Не удалось загрузить звук. Нажми ▶ для повтора или открой плеер в Chrome.')}}
  finally{if(preparing===request)preparing=null}
 }
+function trimPaused(){
+ if(playing||ctx?.state!=='suspended')return
+ // Do not resume any outgoing voices later. Keep the current playhead,
+ // preloaded successor and the user's active mix untouched.
+ for(const old of tails)releaseTail(old)
+ if(unit?.scene===4)trimBeds(unit)
+ const live=new Set(unit?.sources.map(s=>s.buffer))
+ for(const [key,entry] of cache)if(entry.buffer&&!live.has(entry.buffer))cache.delete(key)
+}
 function change(session){
  resumeSession=session
  show()
@@ -582,10 +633,9 @@ function change(session){
  loading=0;revision++
  if(ctx){
   retire(unit,ctx.currentTime+.06)
-  // A suspended clock cannot finish an old fade before the next play.
-  if(ctx.state==='suspended')for(const old of tails)releaseTail(old)
  }
  unit=null
+ trimPaused()
 }
 let pauseTimer,playAttempt=0
 async function start(session,restart=false){
