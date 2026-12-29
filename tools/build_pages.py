@@ -67,7 +67,7 @@ def build_shell(out):
     (out / 'desktop').mkdir(exist_ok=True)
     shots = [f'{system}-{view}.png' for system in ('windows', 'mac')
              for view in ('main', 'mini', 'quick', 'widget')]
-    for file in ['index.html', 'desktop.css', 'desktop.js', *shots]:
+    for file in ['index.html', 'desktop.css', 'desktop.js', 'installer.mp4', *shots]:
         source = WEB / 'desktop' / file
         if source.is_symlink() or not source.is_file():
             raise RuntimeError(f'Invalid desktop asset: {file}')

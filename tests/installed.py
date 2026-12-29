@@ -57,6 +57,8 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(Handler, directory=site.paren
         page.wait_for_selector('#launch', state='detached')
         page.click('#saveSounds')
         setup=page.locator('.getWindows')
+        guide=page.locator('.appGuide')
+        assert guide.is_visible() and guide.get_attribute('href') == base+'desktop/#windows'
         assert setup.is_visible() and setup.get_attribute('href') == 'https://github.com/maxbzd/Sona/releases/latest/download/SonaSetup.exe'
         for width,height in [(340,288),(920,515),(3840,2160)]:
             page.set_viewport_size(dict(width=width,height=height))
@@ -67,8 +69,10 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(Handler, directory=site.paren
         page.set_viewport_size(dict(width=1440,height=900))
         context.set_offline(True)
         setup.wait_for(state='hidden')
+        assert not guide.is_visible()
         context.set_offline(False)
         setup.wait_for(state='visible')
+        assert guide.is_visible()
         page.keyboard.press('Escape')
         page.add_init_script("window.chrome.webview={}")
         page.reload()
@@ -87,6 +91,8 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(Handler, directory=site.paren
         page.wait_for_selector('#launch', state='detached')
         page.click('#saveSounds')
         setup=page.locator('.getMac')
+        guide=page.locator('.appGuide')
+        assert guide.is_visible() and guide.get_attribute('href') == base+'desktop/#mac'
         assert not page.locator('.getWindows').count()
         assert setup.is_visible() and setup.get_attribute('href') == 'https://github.com/maxbzd/Sona/releases/latest/download/Sona-macOS.dmg'
         for width,height in [(340,288),(920,515),(3840,2160)]:
@@ -98,14 +104,16 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(Handler, directory=site.paren
         page.set_viewport_size(dict(width=1440,height=900))
         context.set_offline(True)
         setup.wait_for(state='hidden')
+        assert not guide.is_visible()
         context.set_offline(False)
         setup.wait_for(state='visible')
+        assert guide.is_visible()
         page.keyboard.press('Escape')
         page.add_init_script("Object.defineProperty(navigator,'maxTouchPoints',{value:5})")
         page.reload()
         page.wait_for_selector('#launch',state='detached')
         page.click('#saveSounds')
-        assert not page.locator('.getApp').count(), 'iPads should not see a DMG link'
+        assert not page.locator('.getApp,.appGuide').count(), 'iPads should not see a DMG link'
         page.close()
         # The embedded player and subsequent desktop navigations use the
         # exact same scope. The installed shell must not wait on a GET.
@@ -120,7 +128,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(Handler, directory=site.paren
         assert response.from_service_worker and not window_requests,window_requests
         page.wait_for_selector('#launch',state='detached')
         page.click('#saveSounds')
-        assert not page.locator('.getApp').count()
+        assert not page.locator('.getApp,.appGuide').count()
         print('Universal DMG, offline visibility, iPad exclusion and local desktop launch passed')
         # Close the online document. No in-memory player state can help offline.
         page.close()

@@ -35,7 +35,7 @@ nav a::after{content:"";position:absolute;left:0;right:0;height:2px;bottom:0;bor
 nav a[aria-current]{color:#fff}
 nav a[aria-current]::after{transform:scaleX(1);opacity:1}
 nav svg{width:17px;height:17px}
-h1{margin-top:clamp(34px,4.5vh,60px);font-size:clamp(59px,5.9vw,98px);font-weight:510;line-height:1.07;letter-spacing:-.05em}
+h1{margin-top:clamp(34px,4.5vh,60px);font-size:clamp(59px,5.9vw,98px);font-weight:510;line-height:1.07;letter-spacing:-.043em;word-spacing:.02em}
 h1 span{display:block}
 .intro{color:#bbb;letter-spacing:-.02em;margin:26px 0 36px;max-width:370px;text-wrap:pretty;font-size:clamp(16px,1.23vw,19px)}
 .get{border-radius:50px;background-color:#f8f8f8;font-size:16px;font-weight:690;letter-spacing:-.025em;gap:13px;justify-content:center;width:fit-content;min-width:min(100%,272px);padding:17px 28px;line-height:1.4;color:#000}
@@ -61,12 +61,48 @@ figure{min-width:0;align-self:center}
 .views{position:relative;justify-content:center;gap:4px;margin:30px 0 12px}
 .views button{padding:0 17px;font-size:14px;height:44px;color:#aaa;border-radius:40px}
 .views [aria-pressed="true"]{background:#222;color:#fff}
-figcaption{color:var(--sub);text-align:center;font-size:14px;min-height:3.15em;margin:auto;max-width:470px;text-wrap:balance}
+figcaption{color:var(--sub);text-align:center;font-size:14px;min-height:4.7em;margin:auto;max-width:470px;text-wrap:balance}
 .guide{align-items:start;border-top:1px solid var(--line);padding:clamp(42px,5vw,80px) 0 88px;row-gap:54px}
 h2{font-size:clamp(25px,2.5vw,40px);line-height:1.18;letter-spacing:-.052em;font-weight:530}
 .guide p{color:#cdcdcd;max-width:680px;font-size:clamp(15px,1.22vw,18px);line-height:1.65;text-wrap:pretty}
 .guide p+p{margin-top:16px;color:var(--muted);font-size:.9em}
 .guide a,noscript a{color:#ddd;text-decoration:underline;text-underline-offset:4px;text-decoration-color:#555}
+.guide .watch{display:inline-flex;align-items:center;gap:9px;margin-top:14px;min-height:44px;text-decoration:none;font-size:14px}
+.watch span{color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
+:root:has(.tour[open]){overflow:hidden}
+.tour{margin:auto;padding:0 16px 16px;background:#101010;color:#fff;border:1px solid #333;border-radius:24px;width:min(94vw,578px);max-height:96dvh}
+.tour[open]{animation:show .22s ease-out}
+.tour::backdrop{background:rgb(0 0 0/.78);backdrop-filter:blur(8px)}
+.tourHead{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 0 6px 8px}
+.tour h2{font-size:17px;letter-spacing:-.028em}
+.tour button{width:44px;height:44px;border-radius:50%;display:grid;place-items:center}
+.closeTour{margin-right:-6px}
+.tour button:is(:hover,:focus-visible){background:#242424}
+.tour button:focus-visible{outline:1px solid #888;outline-offset:-3px}
+.tour video{width:100%;height:auto;max-height:calc(94dvh - 180px);display:block;border-radius:14px;background:#000;object-fit:contain;cursor:pointer}
+.tour [hidden]{display:none}
+.filmBar{display:flex;align-items:center;gap:14px;padding:6px 8px 0 0}
+.playClip{flex:none}
+.playClip path{display:none}
+.playClip[data-state="play"] .play,.playClip[data-state="repeat"] .repeat,.playClip[data-state="pause"] .pause{display:block}
+.counter{font-size:13px;font-variant-numeric:tabular-nums;color:#ccc;white-space:nowrap}
+.filmBar input{
+  flex:auto;min-width:0;height:38px;margin:0;appearance:none;cursor:pointer;
+  background:linear-gradient(to right,#fff var(--read,0%),#444 var(--read,0%)) center / 100% 2px no-repeat
+}
+.filmBar input:focus-visible{outline:1px solid #888;outline-offset:4px;border-radius:4px}
+.filmBar input::-webkit-slider-thumb{appearance:none;background:#fff;border:none;width:11px;height:11px;border-radius:50%}
+.filmBar input::-moz-range-thumb{background:#fff;border:none;width:11px;height:11px;border-radius:50%}
+.tour .clipLoading{display:grid;place-items:center;height:min(454px,calc(94dvh - 180px));margin:0;border-radius:14px;background:#000}
+.tour .clipLoading[hidden]{display:none}
+.clipError a{text-decoration:underline;color:#fff}
+@media(max-height:500px){
+  .tour{padding:0 10px 2px;width:min(94vw,578px,max(300px,calc(113dvh - 86px)))}
+  .tourHead,.filmBar{padding-block:0}
+  .tour video{max-height:calc(96dvh - 96px)}
+  .tour #tourNote{position:absolute;clip-path:inset(50%);height:1px;margin:0;overflow:hidden}
+}
+.tour p{margin:13px 8px 0;font-size:13px;color:#aaa;line-height:1.45;text-align:center;text-wrap:balance}
 @keyframes show{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
 @media(hover:hover){
   nav a:hover,.other a:hover,.open:hover,.views button:hover,.guide a:hover{color:#fff;text-decoration-color:#fff}
@@ -133,6 +169,6 @@ h2{font-size:clamp(25px,2.5vw,40px);line-height:1.18;letter-spacing:-.052em;font
   .shot .main{width:min(100%,clamp(418px,min(78svh,50vw),640px))}
   .views{margin-top:17px}
 }
-@media(max-width:970px){
-  figcaption{min-height:4.7em}
+@media(max-width:369px){
+  figcaption{min-height:6.25em}
 }

@@ -23,8 +23,8 @@
   if(window.sonaSaved!==full){window.sonaSaved=full;room.connection()}
   toggle.dataset.state=full?'saved':running?'busy':done?'partial':''
   if(!panel?.isConnected)return
-  const link=panel.querySelector('.getApp')
-  if(link)link.hidden=confirm||!navigator.onLine
+  const links=panel.querySelector('.desktopLinks')
+  if(links)links.hidden=confirm||!navigator.onLine
   const ratio=total?done/total:0
   const find=s=>panel.querySelector(s)
   const primary=find('.primary'),secondary=find('.removeSounds')
@@ -67,10 +67,19 @@
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="1.6"/><path d="M3 17 1 19q0 1 2 1h18q2 0 2-1l-2-2"/></svg>':
     '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M2 2h9v9H2zm11 0h9v9h-9zM2 13h9v9H2zm11 0h9v9h-9z"/></svg>'
    const info=mac?
-    'Скачать Sona для Mac<small>macOS 13+ · DMG · ≈ 1,6 МБ<br>Apple Silicon и Intel</small>':
+    'Скачать Sona для Mac<small>macOS 13+ · DMG · ≈ 1,6 МБ<span class="processors">Apple Silicon и Intel</span></small>':
     'Скачать Sona для Windows<small>Windows 10 / 11 · x64 · EXE · ≈ 2,8 МБ</small>'
    link.innerHTML=icon+'<span>'+info+'</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19h14M12 3v11m-5-5 5 5 5-5"/></svg>'
-   panel.append(link)
+   const links=document.createElement('div')
+   links.className='desktopLinks'
+   const guide=document.createElement('a')
+   guide.className='appGuide'
+   guide.href=base+'desktop/'+(mac?'#mac':'#windows')
+   guide.target='_blank'
+   guide.rel='noopener noreferrer'
+   guide.innerHTML='Установка и другие версии<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 13 13 3M4 3h9v9"/></svg>'
+   links.append(link,guide)
+   panel.append(links)
   }
   content.append(panel)
   panel.querySelector('.primary').onclick=()=>{

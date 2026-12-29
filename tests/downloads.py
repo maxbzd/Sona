@@ -57,7 +57,14 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(Silent, directory=ROOT / 'web
     page.set_default_timeout(12_000)
     errors = []
     page.on('pageerror', lambda e: errors.append(e.stack))
-    page.on('request', lambda req: errors.append(req.url) if urlsplit(req.url).netloc != urlsplit(base).netloc else None)
+    clips = []
+    page.on('request', lambda req: clips.append(req.url) if req.url.endswith('installer.mp4') else None)
+    def check_origin(req):
+        # A clip decoded from memory still has the origin of its page.
+        dest = urlsplit(req.url.removeprefix('blob:'))
+        if (dest.scheme, dest.netloc) != (urlsplit(base).scheme, urlsplit(base).netloc):
+            errors.append(req.url)
+    page.on('request', check_origin)
     page.add_init_script("Object.defineProperty(navigator,'userAgentData',{value:{platform:'macOS'}})")
     response = page.goto(base + 'desktop/')
     assert response.ok, response.status
@@ -86,6 +93,33 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(Silent, directory=ROOT / 'web
     page.reload()
     check_platform(page, 'windows')
     check_view(page, 'windows', 'main')
+    assert not clips, ('installer requested before opening', clips)
+    assert page.locator('a.watch').evaluate('a=>a.href') == base + 'desktop/installer.mp4'
+    if page.locator('a.watch').get_attribute('aria-haspopup') == 'dialog':
+        for width,height in ((390,844),(600,340),(1366,768)):
+            page.set_viewport_size(dict(width=width,height=height))
+            page.click('.watch')
+            page.wait_for_function("document.querySelector('video').currentTime>.15")
+            assert page.locator('video').evaluate('v=>v.muted && v.videoWidth===1088 && Math.abs(v.duration-6)<.1')
+            box=page.locator('.tour').bounding_box()
+            assert box['x']>=0 and box['y']>=0 and box['x']+box['width']<=width and box['y']+box['height']<=height
+            assert page.locator('video').evaluate("v=>v.getBoundingClientRect().bottom<=document.querySelector('.filmBar').getBoundingClientRect().top")
+            page.click('.playClip')
+            page.wait_for_selector('.playClip[data-state=play]')
+            page.locator('.filmBar input').fill('3')
+            page.wait_for_function("Math.abs(document.querySelector('video').currentTime-3)<.1")
+            page.click('.playClip')
+            page.wait_for_function("document.querySelector('video').currentTime>3.1")
+            if width==390:
+                page.wait_for_selector('.playClip[data-state=repeat]')
+                page.click('.playClip')
+                page.wait_for_function("document.querySelector('video').currentTime<2")
+                page.click('.closeTour')
+            else:
+                page.keyboard.press('Escape')
+            page.wait_for_function("!document.querySelector('video').hasAttribute('src') && document.activeElement.matches('.watch')")
+        assert clips
+        print('Installer video, click-only loading, seek, replay, close, focus return and landscape passed')
     assert not errors, errors
     plain = browser.new_page(java_script_enabled=False)
     plain.goto(base + 'desktop/')
