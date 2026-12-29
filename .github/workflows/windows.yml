@@ -57,7 +57,9 @@ jobs:
         uses: actions/upload-artifact@v6
         with:
           name: Sona-Windows-UI
-          path: smoke/visual/
+          path: |
+            smoke/visual/
+            smoke/geometry.txt
           retention-days: 5
           if-no-files-found: warn
       - uses: actions/upload-artifact@v6

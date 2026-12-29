@@ -33,11 +33,15 @@ namespace Sona {
         // AdjustWindowRect directly, bypassing the public sizing override.
         // Only discard that exact redundant resize inside WM_WINDOWPOSCHANGED.
         int positionChange;
+        Size normalSize,normalClient;
+        bool restorePending;
         protected override void SetBoundsCore(int x,int y,int width,int height,BoundsSpecified specified){
-            if(framed && positionChange>0 && WindowState==FormWindowState.Normal &&
-               (specified & BoundsSpecified.Height)!=0 && width==Width && height>Height &&
-               height==base.SizeFromClientSize(ClientSize).Height)
-                height=Height;
+#if SONA_SMOKE
+            if(IsHandleCreated && Visible && !disposingNow)System.IO.File.AppendAllText("geometry.txt",$"Set {specified} {width}x{height} at {WindowState} current {Size} pending {restorePending} depth {positionChange} base {base.SizeFromClientSize(normalClient)} saved {normalSize}\n");
+#endif
+            if(framed && restorePending && (specified & BoundsSpecified.Height)!=0 &&
+               width==normalSize.Width && height==base.SizeFromClientSize(normalClient).Height)
+                height=normalSize.Height;
             base.SetBoundsCore(x,y,width,height,specified);
         }
         void BuildFrame() {
@@ -122,6 +126,18 @@ namespace Sona {
                 positionChange++;
                 try {base.WndProc(ref m);}
                 finally {positionChange--;}
+                if(positionChange==0 && !disposingNow){
+                    if(WindowState==FormWindowState.Normal) {
+                        if(restorePending && Width==normalSize.Width && Height!=normalSize.Height &&
+                           Height==base.SizeFromClientSize(normalClient).Height) {
+                            restorePending=false;
+                            Height=normalSize.Height;
+                        }
+                        normalSize=Size;
+                        normalClient=ClientSize;
+                        restorePending=false;
+                    }else restorePending=!normalSize.IsEmpty;
+                }
                 return true;
             }
             if(m.Msg==0x83 && m.WParam!=IntPtr.Zero) { // WM_NCCALCSIZE
