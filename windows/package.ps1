@@ -59,7 +59,8 @@ if ($env:GITHUB_ACTIONS -eq 'true') {
   & cmd /d /c $check
   if ($LASTEXITCODE) { throw 'Setup animation check build failed' }
   New-Item -ItemType Directory -Force bin/frames | Out-Null
-  & ./bin/Frames.exe
+  $shortVersion=([xml](Get-Content -Raw Sona.csproj)).Project.PropertyGroup.Version
+  & ./bin/Frames.exe $shortVersion
   if ($LASTEXITCODE) { throw 'Setup animation check failed' }
 }
 & $compiler /Qp Sona.iss

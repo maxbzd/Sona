@@ -14,6 +14,9 @@ using std::min;
 using namespace Gdiplus;
 namespace {
 constexpr int W=544,H=454;
+// Every moving pixel must stay inside this band, including the furthest
+// wave crests and antialiasing. Frames.cpp verifies this at four DPIs.
+constexpr int WaveTop=46,WaveBottom=230;
 constexpr int Next=301,Option=302,Cancel=303;
 enum Page { Welcome, Installing, Finished };
 HWND surface,action,option,closeButton,proceed,cancel;
@@ -68,7 +71,7 @@ void emblem(Graphics& g,double t){
             double envelope=std::pow(std::cos(x*pi*.5),1.7);
             double carrier=std::sin(5.8*x+t*.72+layer*.94)*std::cos(x*1.43-layer*.7);
             double offset=std::sin(11.1*x-t*.45+layer*.78);
-            double y=(carrier*63+offset*14+layer*32)*envelope;
+            double y=(carrier*63+offset*14+layer*32)*envelope*.89;
             points[i]=PointF(float(x*W*.51),float(y));
         }
         int intensity=k==0?198:int(108-73*std::abs(layer));
@@ -131,11 +134,12 @@ const wchar_t* description(){
     return upgrade?tr(L"Ваши настройки и звуки останутся на месте.",L"Your settings and saved sounds will stay in place."):
         tr(L"Звуковые пространства для фокуса, отдыха и сна.",L"Soundscapes for focus, rest and sleep.");
 }
-void paint(Graphics& g,double t) {
+void paint(Graphics& g,double t,bool wavesOnly=false) {
     g.Clear(grey(0));
     g.ScaleTransform(s,s);
     g.SetSmoothingMode(SmoothingModeAntiAlias);
     g.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
+    if(wavesOnly){emblem(g,t);return;}
     text(g,L"S  O  N  A",25,14,106,32,13,grey(244),true,StringAlignmentNear);
     text(g,version,109,14,136,32,12,grey(161),false,StringAlignmentNear);
     emblem(g,t);
@@ -177,26 +181,13 @@ struct Hover {
     }
 } feedback[3];
 Hover& feedbackFor(HWND h) { return feedback[h==action?0:h==option?1:2]; }
-void drawButton(const DRAWITEMSTRUCT& item){
-    int width=item.rcItem.right,height=item.rcItem.bottom;
-    Bitmap buffer(width,height,PixelFormat32bppPARGB);
-    Graphics g(&buffer);
-    g.Clear(grey(0));
-    g.SetSmoothingMode(SmoothingModeAntiAlias);
-    g.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
-    g.ScaleTransform(s,s);
-    float w=width/s,h=height/s;
-    float hot=feedbackFor(item.hwndItem).level;
-    bool pressed=item.itemState&ODS_SELECTED;
-    bool focus=(item.itemState&ODS_FOCUS)&&!(item.itemState&ODS_NOFOCUSRECT);
-    wchar_t label[160];
-    GetWindowTextW(item.hwndItem,label,160);
-    if(item.CtlID==Next) {
+void buttonFace(Graphics& g,int id,const wchar_t* label,float w,float h,float hot,bool pressed,bool focus) {
+    if(id==Next) {
         if(focus)pill(g,grey(134),0,0,w,h);
         pill(g,grey(0),1.5f,1.5f,w-3,h-3);
         pill(g,grey(pressed?192:249-int(21*hot)),4,4,w-8,h-8);
         text(g,label,0,-.5f,w,h,16,grey(7),true);
-    } else if(item.CtlID==Cancel) {
+    } else if(id==Cancel) {
         if(hot||focus)pill(g,grey(focus?35:int(35*hot)),0,0,w,h);
         Pen pen(grey(187+int(63*hot)),1.4f);
         g.DrawLine(&pen,w/2-6,h/2-6,w/2+6,h/2+6);
@@ -213,6 +204,22 @@ void drawButton(const DRAWITEMSTRUCT& item){
         }
         text(g,tr(L"Ярлык на рабочем столе",L"Desktop shortcut"),shift+24,0,w-shift-26,h,14,grey(210),false,StringAlignmentNear);
     }
+}
+void drawButton(const DRAWITEMSTRUCT& item){
+    int width=item.rcItem.right,height=item.rcItem.bottom;
+    Bitmap buffer(width,height,PixelFormat32bppPARGB);
+    Graphics g(&buffer);
+    g.Clear(grey(0));
+    g.SetSmoothingMode(SmoothingModeAntiAlias);
+    g.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
+    g.ScaleTransform(s,s);
+    float w=width/s,h=height/s;
+    float hot=feedbackFor(item.hwndItem).level;
+    bool pressed=item.itemState&ODS_SELECTED;
+    bool focus=(item.itemState&ODS_FOCUS)&&!(item.itemState&ODS_NOFOCUSRECT);
+    wchar_t label[160];
+    GetWindowTextW(item.hwndItem,label,160);
+    buttonFace(g,item.CtlID,label,w,h,hot,pressed,focus);
     Graphics target(item.hDC);
     target.DrawImage(&buffer,0,0,width,height);
 }
@@ -221,10 +228,13 @@ void shortcutLabel(){
                                   tr(L"Ярлык на рабочем столе, нет",L"Desktop shortcut, off"));
     InvalidateRect(option,nullptr,FALSE);
 }
+const wchar_t* actionTitle(){
+    return page==Finished?tr(L"Открыть Sona",L"Open Sona"):
+        waiting?tr(L"Проверить",L"Check again"):upgrade?tr(L"Обновить",L"Update"):tr(L"Установить",L"Install");
+}
 void labels(){
     SetWindowTextW(surface,heading());
-    SetWindowTextW(action,page==Finished?tr(L"Открыть Sona",L"Open Sona"):
-        waiting?tr(L"Проверить",L"Check again"):upgrade?tr(L"Обновить",L"Update"):tr(L"Установить",L"Install"));
+    SetWindowTextW(action,actionTitle());
     shortcutLabel();
     SetWindowTextW(closeButton,tr(L"Закрыть",L"Close"));
     ShowWindow(action,page==Installing?SW_HIDE:SW_SHOWNA);
@@ -275,7 +285,7 @@ LRESULT CALLBACK procedure(HWND h,UINT msg,WPARAM w,LPARAM l){
             // Never flash that page for an ordinary fast in-use check.
             if(w==2){KillTimer(h,2);ShowWindow(h,SW_HIDE);return 0;}
             if(w==1 && IsWindowVisible(h) && !IsIconic(GetParent(h))){
-                RECT r={0,px(53),px(W),px(222)};
+                RECT r={0,px(WaveTop),px(W),px(WaveBottom)};
                 InvalidateRect(h,&r,FALSE);
             }
             return 0;
@@ -287,7 +297,8 @@ LRESULT CALLBACK procedure(HWND h,UINT msg,WPARAM w,LPARAM l){
                 Bitmap buffer(width,height,PixelFormat32bppPARGB);
                 Graphics frame(&buffer);
                 frame.TranslateTransform(float(-ps.rcPaint.left),float(-ps.rcPaint.top));
-                paint(frame,motion?(GetTickCount64()-started)/1000.:2.);
+                bool wavesOnly=ps.rcPaint.top>=px(WaveTop)&&ps.rcPaint.bottom<=px(WaveBottom);
+                paint(frame,motion?(GetTickCount64()-started)/1000.:2.,wavesOnly);
                 Graphics output(target);
                 output.DrawImage(&buffer,int(ps.rcPaint.left),int(ps.rcPaint.top),width,height);
             }
