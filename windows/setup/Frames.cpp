@@ -9,14 +9,12 @@
 // are not sufficient to exercise all the extrema of the superposed waves.
 bool verifyBand(float scale) {
     s=scale;
-    const int width=px(W),height=px(H),top=px(WaveTop),bottom=px(WaveBottom);
+    const int width=px(W),height=px(H);
     const int stride=4*width;
     std::vector<BYTE> actual(stride*height),expected(stride*height);
     auto render=[&](std::vector<BYTE>& pixels,double seconds,bool part){
-        const int offset=part?top:0;
-        Bitmap bmp(width,part?bottom-top:height,stride,PixelFormat32bppPARGB,pixels.data()+offset*stride);
+        Bitmap bmp(width,height,stride,PixelFormat32bppPARGB,pixels.data());
         Graphics g(&bmp);
-        g.TranslateTransform(0.f,-float(offset));
         paint(g,seconds,part);
     };
     for(bool language:{true,false}){
@@ -27,12 +25,9 @@ bool verifyBand(float scale) {
             for(double t:{3.,26.4,43.44}) {
                 render(actual,t,true);
                 render(expected,t,false);
-                for(int i=0;i<stride*height;i+=4) {
+                for(int i=0;i<stride*height;i++) {
                     const int row=i/stride;
-                    const bool outside=row<top||row>=bottom;
-                    // A translated GDI+ path may round edge coverage slightly
-                    // differently. Static rows must always match exactly.
-                    if(std::abs(int(actual[i])-expected[i])>(outside?0:4)){
+                    if(actual[i]!=expected[i]){
                         printf("Repaint mismatch at %.2fx, y=%d, t=%.2f, %d vs %d\n",s,row,t,actual[i],expected[i]);
                         return false;
                     }

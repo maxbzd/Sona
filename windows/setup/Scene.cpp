@@ -21,6 +21,7 @@ constexpr int Next=301,Option=302,Cancel=303;
 enum Page { Welcome, Installing, Finished };
 HWND surface,action,option,closeButton,proceed,cancel;
 ULONG_PTR token;
+Bitmap* canvas;
 ULONGLONG started;
 Page page;
 bool ru,desktop,existingLink,upgrade,waiting,launch,motion,registered;
@@ -135,7 +136,14 @@ const wchar_t* description(){
         tr(L"Звуковые пространства для фокуса, отдыха и сна.",L"Soundscapes for focus, rest and sleep.");
 }
 void paint(Graphics& g,double t,bool wavesOnly=false) {
-    g.Clear(grey(0));
+    if(wavesOnly){
+        // Keep the same pixel origin as a full redraw. Translating a
+        // short-lived buffer by the dirty rect subtly changes GDI+ coverage.
+        Rect band(0,px(WaveTop),px(W),px(WaveBottom)-px(WaveTop));
+        g.SetClip(band);
+        SolidBrush black(grey(0));
+        g.FillRectangle(&black,band);
+    }else g.Clear(grey(0));
     g.ScaleTransform(s,s);
     g.SetSmoothingMode(SmoothingModeAntiAlias);
     g.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
@@ -293,14 +301,15 @@ LRESULT CALLBACK procedure(HWND h,UINT msg,WPARAM w,LPARAM l){
             PAINTSTRUCT ps;
             HDC target=BeginPaint(h,&ps);
             int width=ps.rcPaint.right-ps.rcPaint.left,height=ps.rcPaint.bottom-ps.rcPaint.top;
-            if(width>0&&height>0){
-                Bitmap buffer(width,height,PixelFormat32bppPARGB);
-                Graphics frame(&buffer);
-                frame.TranslateTransform(float(-ps.rcPaint.left),float(-ps.rcPaint.top));
-                bool wavesOnly=ps.rcPaint.top>=px(WaveTop)&&ps.rcPaint.bottom<=px(WaveBottom);
-                paint(frame,motion?(GetTickCount64()-started)/1000.:2.,wavesOnly);
+            if(canvas&&width>0&&height>0){
+                {
+                    Graphics frame(canvas);
+                    bool wavesOnly=ps.rcPaint.top>=px(WaveTop)&&ps.rcPaint.bottom<=px(WaveBottom);
+                    paint(frame,motion?(GetTickCount64()-started)/1000.:2.,wavesOnly);
+                }
                 Graphics output(target);
-                output.DrawImage(&buffer,int(ps.rcPaint.left),int(ps.rcPaint.top),width,height);
+                Rect dirty(ps.rcPaint.left,ps.rcPaint.top,width,height);
+                output.DrawImage(canvas,dirty,dirty.X,dirty.Y,width,height,UnitPixel);
             }
             EndPaint(h,&ps);return 0;
         }
@@ -362,6 +371,8 @@ API OpenScene(HWND owner,HWND next,HWND back,int russian,int updating,int shortc
     RECT r;
     GetClientRect(owner,&r);
     s=std::min(r.right/float(W),r.bottom/float(H));
+    canvas=new Bitmap(r.right,r.bottom,PixelFormat32bppPARGB);
+    if(!canvas||canvas->GetLastStatus()!=Ok)return 0;
     ru=russian!=0;upgrade=updating!=0;desktop=(shortcut&1)!=0;existingLink=(shortcut&2)!=0;
     proceed=next;cancel=back;started=GetTickCount64();
     waiting=running();
@@ -397,6 +408,7 @@ API AdvanceScene(int value){
 API ReadScene(){return (desktop?1:0)|(launch?2:0);}
 API EndScene(){
     if(surface){SetWindowRgn(GetParent(surface),nullptr,TRUE);DestroyWindow(surface);}
+    delete canvas;canvas=nullptr;
     if(registered)UnregisterClassW(cls,instance);
     registered=false;
     if(token){GdiplusShutdown(token);token=0;}
