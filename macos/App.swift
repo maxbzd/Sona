@@ -34,7 +34,8 @@ final class Sona: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
     private var backup = NSRect.zero
     private var compactPinned = UserDefaults.standard.object(forKey: "mini.pin") as? Bool ?? true
     private var changingFull = false
-    private var skipLocal = false
+    private var triedBundle = false
+    private var triedSite = false
     private var closing = false
     var localEntry = false
     var lastFailure = ""
@@ -129,6 +130,8 @@ final class Sona: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
         model.reset()
         lastFailure = ""
         localEntry = false
+        triedBundle = false
+        triedSite = false
         refreshItem()
         startCover()
         guard let host = window.contentView else { return }
@@ -161,19 +164,32 @@ final class Sona: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
         DispatchQueue.main.asyncAfter(deadline: .now()+20, execute: guardLoad)
         // A single packaged document covers first launch, including offline.
         // Normal loads then use the same HTTPS service worker as the website.
-        if !skipLocal && UserDefaults.standard.string(forKey:"shell") != build,
-           let url = Bundle.main.url(forResource: "player", withExtension: "html"),
-           let html = try? Data(contentsOf: url) {
-            localEntry = true
-            navigating = web.load(html, mimeType: "text/html", characterEncodingName: "utf-8", baseURL: home)
-        } else {
-            loadSite()
+        if UserDefaults.standard.string(forKey:"shell") != build && loadBundle() { return }
+        loadSite()
+    }
+    private func loadBundle() -> Bool {
+        guard !triedBundle, let url = Bundle.main.url(forResource: "player", withExtension: "html"),
+              let html = try? Data(contentsOf: url) else { return false }
+        triedBundle = true
+        localEntry = true
+        navigating = view.load(html, mimeType:"text/html", characterEncodingName:"utf-8", baseURL:home)
+        return true
+    }
+    // If the first run ended before WebKit installed the worker, a second
+    // launch in airplane mode still has an interface and the local tones.
+    private func fallback(_ message: String) {
+        guard !closing, lastFailure.isEmpty else { return }
+        if !installed {
+            if !triedBundle && loadBundle() { return }
+            if !triedSite { loadSite(); return }
         }
+        failed(message)
     }
     private var build: String { Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "1" }
     private func loadSite() {
         localEntry = false
-        var request = URLRequest(url: home, timeoutInterval: 15)
+        triedSite = true
+        var request = URLRequest(url: home, timeoutInterval: 4)
         request.setValue("1", forHTTPHeaderField:"X-Sona-Window")
         navigating = view.load(request)
     }
@@ -191,12 +207,10 @@ final class Sona: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
         }
         let ticket = opening
         webView.evaluateJavaScript(source){ [weak self,weak webView] result,error in
-            guard let self, self.view === webView, self.opening == ticket, self.lastFailure.isEmpty else { return }
+            guard let self, self.view === webView, self.opening == ticket, navigation === self.navigating,
+                  self.lastFailure.isEmpty else { return }
             guard (result as? Bool) == true && error == nil else {
-                if self.localEntry {
-                    self.skipLocal = true
-                    self.loadSite()
-                } else { self.failed("Не удалось запустить плеер. Попробуйте ещё раз.") }
+                self.fallback("Не удалось запустить плеер. Попробуйте ещё раз.")
                 return
             }
             self.installed = true
@@ -207,11 +221,16 @@ final class Sona: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
         }
     }
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-        if webView === view && navigation === navigating { failed("Не удалось загрузить Sona. Проверьте подключение.") }
+        if webView === view && navigation === navigating { fallback("Не удалось загрузить Sona. Проверьте подключение.") }
     }
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
         self.webView(webView,didFail:navigation,withError:error)
     }
+#if SONA_SMOKE
+    func simulateOffline() {
+        webView(view, didFailProvisionalNavigation: navigating, withError: URLError(.notConnectedToInternet))
+    }
+#endif
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         if view === webView && !closing { failed("Плеер остановился. Откройте его заново в этом окне.") }
     }

@@ -99,11 +99,17 @@ private struct Tactile: ButtonStyle {
 
 private struct MoveTarget: NSViewRepresentable {
     final class Grip: NSView {
-        override var mouseDownCanMoveWindow: Bool { true }
-        override func mouseDown(with event: NSEvent) { window?.performDrag(with: event) }
+        var open: (() -> Void)?
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+        override func mouseDown(with event: NSEvent) {
+            if event.clickCount == 2 { open?() }
+            else { window?.performDrag(with: event) }
+        }
+        override func resetCursorRects() { addCursorRect(bounds, cursor: .openHand) }
     }
+    let open: () -> Void
     func makeNSView(context: Context) -> Grip { Grip(frame:.zero) }
-    func updateNSView(_ view: Grip, context: Context) {}
+    func updateNSView(_ view: Grip, context: Context) { view.open = open }
 }
 
 struct IslandView: View {
@@ -147,7 +153,9 @@ struct IslandView: View {
                         }.frame(height:2)
                     }
                 }.frame(maxWidth:.infinity,alignment:.leading)
-                    .padding(.leading,8).padding(.trailing,4).overlay(MoveTarget())
+                    .padding(.leading,8).padding(.trailing,4).overlay(MoveTarget { model.command("open") })
+                    .accessibilityElement(children: .combine)
+                    .accessibilityAction(named: Text("Открыть Sona")) { model.command("open") }
                 key(model.muted ? "speaker.slash" : "speaker.wave.2",model.muted ? "Включить звук" : "Выключить звук","mute",disabled:!model.ready)
                 key("pin.fill","Открепить виджет","hold")
             }.padding(.horizontal,10).frame(width:332,height:70)
@@ -218,6 +226,8 @@ final class QuickPanel: NSPanel {
     var inside: Any?
     let model: Playback
     let size = NSSize(width: 326, height: 246)
+    private let widgetSize = NSSize(width: 332, height: 70)
+    private let positionKey = "widget.frame"
 
     init(model: Playback) {
         self.model = model
@@ -239,6 +249,25 @@ final class QuickPanel: NSPanel {
         contentView = host
         title = "Управление Sona"
         setAccessibilityLabel("Управление Sona")
+        NotificationCenter.default.addObserver(self, selector: #selector(reposition),
+            name: NSApplication.didChangeScreenParametersNotification, object: nil)
+    }
+    // A saved point can belong to an unplugged display or be covered by the
+    // Dock after a resolution change. Use AppKit's current usable rectangle.
+    private func widgetFrame(at origin: NSPoint) -> NSRect {
+        let rect = NSRect(origin: origin, size: widgetSize)
+        let center = NSPoint(x:rect.midX, y:rect.midY)
+        guard let display = NSScreen.screens.first(where: { $0.frame.contains(center) }) ??
+                screen ?? NSScreen.main else { return rect }
+        let area = display.visibleFrame.insetBy(dx: 5, dy: 5)
+        return NSRect(x:max(area.minX, min(area.maxX-widgetSize.width, rect.minX)),
+                      y:max(area.minY, min(area.maxY-widgetSize.height, rect.minY)),
+                      width:widgetSize.width, height:widgetSize.height)
+    }
+    @objc private func reposition(_ notification: Notification) {
+        guard isVisible else { return }
+        if model.pinned { setFrame(widgetFrame(at: frame.origin), display:true) }
+        else { dismiss() }
     }
     func show(from item: NSStatusBarButton) {
         guard let anchor = item.window, let screen = anchor.screen ?? NSScreen.main else { return }
@@ -273,13 +302,20 @@ final class QuickPanel: NSPanel {
     func toggleHold() {
         if model.pinned { dismiss();return }
         stopWatching()
-        let area = screen?.visibleFrame ?? frame
-        let anchor = frame
+        var point = NSPoint(x:frame.midX-widgetSize.width/2, y:frame.maxY-widgetSize.height)
+        if let text = UserDefaults.standard.string(forKey:positionKey) {
+            let saved = NSRectFromString(text)
+            if saved.size == widgetSize, saved.origin.x.isFinite, saved.origin.y.isFinite {
+                point = saved.origin
+            }
+        }
         model.pinned = true
-        let p = NSPoint(x: max(area.minX,min(anchor.midX-166,area.maxX-332)), y: max(area.minY,anchor.maxY-70))
-        setFrame(NSRect(origin:p,size:.init(width:332,height:70)),display:true)
+        setFrame(widgetFrame(at: point),display:true)
     }
     func dismiss() {
+        if model.pinned {
+            UserDefaults.standard.set(NSStringFromRect(frame), forKey:positionKey)
+        }
         stopWatching()
         orderOut(nil)
         model.pinned = false

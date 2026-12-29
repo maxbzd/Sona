@@ -79,6 +79,17 @@ extension Sona {
             try await pauseFor(320)
             try verify(panel.frame.size == NSSize(width:332,height:70) && model.shortTitle.contains("528"),"widget fit")
             if let content = panel.contentView { try png(content,"widget") }
+            if let screen = panel.screen {
+                let position = NSPoint(x:screen.visibleFrame.midX-155, y:screen.visibleFrame.midY)
+                panel.setFrameOrigin(position)
+                let placed = panel.frame
+                panel.dismiss(); togglePanel(); act("hold")
+                try verify(panel.frame == placed,"widget lost its saved position")
+                panel.dismiss()
+                UserDefaults.standard.set(NSStringFromRect(NSRect(x:90000,y:-90000,width:332,height:70)), forKey:"widget.frame")
+                togglePanel(); act("hold")
+                try verify(NSScreen.screens.contains{ $0.visibleFrame.contains(panel.frame) },"widget outside the display")
+            } else { throw Failure.test("missing panel display") }
             window.performClose(nil)
             try await until("window close"){ !window.isVisible }
             let before = model.remaining ?? 0
@@ -95,7 +106,16 @@ extension Sona {
             try verify(!model.ready && model.fault,"recovery")
             begin()
             try await until("retry"){ model.ready && !model.playing && welcome == nil }
-            print("PASS WKWebView launch \(milliseconds) ms, timer, mode, volume, 528 Hz, mini, pin, widget, modal, pause, reopen, retry.")
+            // The site is normally served by the installed service worker.
+            // Exercise an empty cache / provisional network failure as well.
+            failed("Нет сети")
+            begin()
+            try verify(!localEntry, "subsequent launch did not prefer the current site")
+            simulateOffline()
+            try await until("offline retry"){ model.ready && !model.playing && welcome == nil }
+            try verify(localEntry, "network failure should use the bundled player")
+            try await js("typeof selectMode==='function' && !playing")
+            print("PASS WKWebView launch \(milliseconds) ms, timer, mode, volume, 528 Hz, mini, pin, widget, modal, pause, reopen, retry, position, offline fallback.")
             exit(0)
         } catch {
             print("FAIL \(error)")

@@ -249,19 +249,33 @@
   sync()
   if(desktop){
     // Also support an older shell in the offline cache during an update.
+    let notified=false,watchCover
+    function finish(){
+      if(notified)return
+      notified=true
+      watchCover?.disconnect()
+      document.removeEventListener('visibilitychange',hidden)
+      host.postMessage('painted')
+    }
+    // A user can minimise the window between either paint or while an
+    // older cached intro waits for rAF. Hidden documents may get no frames.
+    function hidden(){if(document.hidden)finish()}
     function painted(){
+      if(notified)return
       const cover=id('launch')
-      if(cover && !document.hidden){
-        const observer=new MutationObserver(()=>{
-          if(!cover.isConnected){observer.disconnect();painted()}
+      if(document.hidden){finish();return}
+      if(cover){
+        watchCover=new MutationObserver(()=>{
+          if(!cover.isConnected){watchCover.disconnect();painted()}
         })
-        observer.observe(cover.parentNode,{childList:true})
+        watchCover.observe(cover.parentNode,{childList:true})
         return
       }
-      if(document.hidden)host.postMessage('painted')
-      else requestAnimationFrame(()=>requestAnimationFrame(()=>host.postMessage('painted')))
+      requestAnimationFrame(()=>requestAnimationFrame(finish))
     }
-    ;(document.fonts?.ready||Promise.resolve()).then(painted)
+    document.addEventListener('visibilitychange',hidden)
+    if(document.hidden)finish()
+    else (document.fonts?.ready||Promise.resolve()).then(painted)
   }
   return true
 })()
