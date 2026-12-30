@@ -18,6 +18,7 @@ on:
       - 'web/design/interface.css'
       - 'web/design/room.js'
       - 'tests/lab.*'
+      - 'windows/bridge.js'
       - 'web/studio/adaptive.mjs'
       - 'web/studio/owner.js'
       - 'web/design/continuity.js'

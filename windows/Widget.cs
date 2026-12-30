@@ -30,7 +30,22 @@ namespace Sona {
             public readonly Surface release;
             public readonly Surface listen;
             string heading="",caption="";
-            int bar=-1;
+            int bar=-1, wheel;
+            bool showingLevel;
+            public void LevelChanged(){
+                if(showingLevel)Sync();
+            }
+            void ChangeLevel(object sender, MouseEventArgs e){
+                if(e is HandledMouseEventArgs handled)handled.Handled=true;
+                if(!app.ready || ModifierKeys!=Keys.None)return;
+                wheel+=e.Delta;
+                int unit=SystemInformation.MouseWheelScrollDelta;
+                int steps=Math.Max(-3,Math.Min(3,wheel/unit));
+                wheel%=unit;
+                if(steps==0)return;
+                showingLevel=true;
+                app.Send("volumeBy:"+(steps*4));
+            }
             float S=>app.scale;
             int P(float n)=>app.Px(n);
             protected override bool ShowWithoutActivation=>true;
@@ -75,6 +90,9 @@ namespace Sona {
                 listen=Add("play","Слушать",11,46,()=>app.play.PerformClick());
                 listen.Primary=true;
                 sound=Add("volume","Выключить звук",245,36,()=>app.mute.PerformClick());
+                sound.MouseEnter+=(_,e)=>{showingLevel=true;Sync();};
+                sound.MouseLeave+=(_,e)=>{wheel=0;showingLevel=false;Sync();};
+                sound.MouseWheel+=ChangeLevel;
                 release=Add("pinned","Открепить виджет",282,38,app.RemoveWidget);
                 Sync();
             }
@@ -93,6 +111,8 @@ namespace Sona {
                 caption=!app.ready?"Открыть Sona":app.completed?"Сеанс завершён":app.active?"Играет":"На паузе";
                 if(app.remaining>=0)caption=app.Digits()+"   ·   "+caption;
                 if(app.silenced&&app.ready)caption=(app.remaining>=0?app.Digits()+"   ·   ":"")+(app.active?"Без звука":"Пауза · Без звука");
+                if(showingLevel && app.ready)
+                    caption=(app.remaining>=0?app.Digits()+"   ·   ":"")+"Громкость "+app.levelPercent+"%";
                 bar=app.remaining>=0?app.progress:-1;
                 AccessibleDescription=heading+". "+caption;
                 Invalidate(new Rectangle(P(59),P(4),P(184),Height-P(8)));

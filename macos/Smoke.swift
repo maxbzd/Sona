@@ -128,6 +128,14 @@ extension Sona {
             try await pauseFor(320)
             try verify(first.frame.size == NSSize(width:332,height:70) && model.shortTitle.contains("528"),"widget fit")
             if let content = first.contentView { try png(content,"widget") }
+            let speaker = NSPoint(x:259,y:35)
+            try verify(!first.adjustVolume(at:NSPoint(x:140,y:35),by:1,precise:false),"scroll outside speaker")
+            try verify(first.adjustVolume(at:speaker,by:-1,precise:false),"speaker wheel target")
+            try await until("widget wheel") { model.volume == 58 }
+            for _ in 0..<4 { first.adjustVolume(at:speaker,by:3,precise:true) }
+            try await until("widget trackpad fraction") { model.volume == 60 }
+            first.adjustVolume(at:speaker,by:8,precise:true)
+            try await until("widget trackpad restore") { model.volume == 62 }
             try press(first,x:35)
             try await until("widget pause click") { !model.playing }
             try press(first,x:35)
@@ -187,7 +195,7 @@ extension Sona {
             try await until("offline retry"){ model.ready && !model.playing && welcome == nil }
             try verify(localEntry, "network failure should use the bundled player")
             try await js("typeof selectMode==='function' && !playing")
-            print("PASS WKWebView launch \(milliseconds) ms, timer, mode, volume, 528 Hz, mini, pin, independent widget, modal, pause, reopen, retry, position, offline fallback.")
+            print("PASS WKWebView launch \(milliseconds) ms, timer, mode, volume, 528 Hz, mini, pin, independent widget, click, wheel, trackpad, modal, pause, reopen, retry, position, offline fallback.")
             exit(0)
         } catch {
             print("FAIL \(error)")

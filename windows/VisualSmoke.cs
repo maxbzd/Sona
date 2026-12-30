@@ -50,6 +50,14 @@ namespace Sona {
                 input.Select(1,2);
                 bool lost=false;
                 input.LostFocus+=(_,e)=>lost=true;
+                int volume=levelPercent;
+                void Wheel(int delta)=>SendMessage(widget.sound.Handle,0x20a,(IntPtr)(delta<<16),IntPtr.Zero);
+                Wheel(-60);Wheel(-60);Wheel(-120);
+                await Until(()=>levelPercent==volume-8,"widget wheel burst");
+                if(!widget.AccessibleDescription.Contains("Громкость "+(volume-8)+"%"))
+                    throw new Exception("Missing volume feedback");
+                Wheel(240);
+                await Until(()=>levelPercent==volume,"widget wheel restore");
                 ClickStripButton(widget,widget.sound);
                 await Until(()=>silenced && active,"widget mute");
                 ClickStripButton(widget,widget.sound);

@@ -142,6 +142,7 @@ namespace Sona {
                             System.Globalization.CultureInfo.InvariantCulture,out int n) && n<=100) {
                             levelPercent=n;
                             if(card?.Visible==true)card.level.Receive(n);
+                            widget?.LevelChanged();
                         }
                         return;
                     }

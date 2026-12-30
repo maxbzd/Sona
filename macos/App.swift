@@ -345,6 +345,8 @@ final class Sona: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
         default:
             if model.ready, command.hasPrefix("volume:"), let n = Int(command.dropFirst(7)),
                (0...100).contains(n) { send("volume:"+String(n)) }
+            else if model.ready, command.hasPrefix("volumeBy:"), let n = Int(command.dropFirst(9)),
+                    (-12...12).contains(n), n != 0 { send("volumeBy:"+String(n)) }
         }
     }
     private func fit(_ rect: NSRect) -> NSRect {

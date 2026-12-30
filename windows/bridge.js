@@ -164,8 +164,12 @@
       }
       return
     }
-    if(typeof data==='string' && /^volume:(?:100|[1-9]?\d)$/.test(data)){
-      const percent=Number(data.slice(7))
+    // Apply wheel deltas at the shared input. Several events may arrive
+    // before a native panel has received its first volume acknowledgement.
+    if(typeof data==='string' && /^(?:volume:(?:100|[1-9]?\d)|volumeBy:-?(?:[1-9]|1[0-2]))$/.test(data)){
+      const percent=data.startsWith('volumeBy:')
+        ? Math.max(0,Math.min(100,vol.valueAsNumber+Number(data.slice(9))))
+        : Number(data.slice(7))
       if(vol.valueAsNumber!==percent){
         vol.value=String(percent)
         vol.dispatchEvent(new Event('input',{bubbles:true}))

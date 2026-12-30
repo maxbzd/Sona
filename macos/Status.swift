@@ -197,8 +197,23 @@ private struct VolumeStrip: NSViewRepresentable {
     }
 }
 
+// The rendered speaker is the only wheel target. The marker never handles
+// clicks, changes focus or installs a monitor outside the panel.
+private struct SpeakerRegion: NSViewRepresentable {
+    final class Marker: NSView {
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            (window as? QuickPanel)?.speaker = self
+        }
+    }
+    func makeNSView(context: Context) -> Marker { Marker(frame:.zero) }
+    func updateNSView(_ view: Marker, context: Context) {}
+}
+
 struct IslandView: View {
     @ObservedObject var model: Playback
+    @State private var overSpeaker = false
     let isWidget: Bool
     private func key(_ icon: String, _ description: String, _ action: String, primary: Bool = false, disabled: Bool = false) -> some View {
         Button(action: { model.command(action) }) {
@@ -228,7 +243,8 @@ struct IslandView: View {
                     model.playing ? "Пауза" : model.completed ? "Повторить" : "Слушать","play",primary:true,disabled:!model.ready)
                 VStack(alignment:.leading,spacing:3) {
                     Text(model.shortTitle).font(.system(size:14,weight:.medium)).lineLimit(1).minimumScaleFactor(0.84)
-                    Text((model.clock.isEmpty ? "" : model.clock + "   ·   ") + model.shortStatus)
+                    Text((model.clock.isEmpty ? "" : model.clock + "   ·   ") +
+                         (overSpeaker && model.ready ? "Громкость \(model.volume)%" : model.shortStatus))
                         .font(.system(size:12)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.86)
                         .foregroundStyle(.white.opacity(0.71))
                     if model.remaining != nil {
@@ -243,6 +259,9 @@ struct IslandView: View {
                     .accessibilityElement(children: .combine)
                     .accessibilityAction(named: Text("Открыть Sona")) { model.command("open") }
                 key(model.muted ? "speaker.slash" : "speaker.wave.2",model.muted ? "Включить звук" : "Выключить звук","mute",disabled:!model.ready)
+                    .overlay(SpeakerRegion().allowsHitTesting(false).accessibilityHidden(true))
+                    .onHover { overSpeaker = $0 }
+                    .accessibilityValue(Text("\(model.volume)%"))
                 key("pin.fill","Открепить виджет","hold")
             }.padding(.horizontal,10).frame(width:332,height:70)
                 .foregroundStyle(.white).background(Color(white:0.054))
@@ -321,6 +340,41 @@ final class QuickPanel: NSPanel {
     let size: NSSize
     private let isWidget: Bool
     private let positionKey = "widget.frame"
+    fileprivate weak var speaker: NSView?
+    private var scrollRemainder: CGFloat = 0
+
+    // One notch matches the Windows slider. Accumulate tiny trackpad
+    // movements and discard momentum, so lifting a finger stops the change.
+    @discardableResult
+    func adjustVolume(at point: NSPoint, by delta: CGFloat, precise: Bool) -> Bool {
+        guard isWidget, model.ready, let speaker,
+              speaker.bounds.contains(speaker.convert(point,from:nil)) else {
+            scrollRemainder = 0
+            return false
+        }
+        let step: Int
+        if precise {
+            scrollRemainder += delta
+            let whole = (scrollRemainder / 5).rounded(.towardZero)
+            scrollRemainder -= whole * 5
+            step = Int(max(-4,min(4,whole)))
+        } else {
+            scrollRemainder = 0
+            step = delta == 0 ? 0 : delta > 0 ? 4 : -4
+        }
+        if step != 0 { model.command("volumeBy:"+String(step)) }
+        return true
+    }
+    override func sendEvent(_ event: NSEvent) {
+        if isWidget, event.type == .scrollWheel {
+            if event.phase.contains(.began) { scrollRemainder = 0 }
+            let dy = event.scrollingDeltaY
+            if event.momentumPhase.isEmpty, abs(dy) > abs(event.scrollingDeltaX),
+               event.modifierFlags.intersection([.command,.option,.shift,.control]).isEmpty,
+               adjustVolume(at:event.locationInWindow, by:dy, precise:event.hasPreciseScrollingDeltas) { return }
+        }
+        super.sendEvent(event)
+    }
 
     init(model: Playback, isWidget: Bool = false) {
         self.model = model
