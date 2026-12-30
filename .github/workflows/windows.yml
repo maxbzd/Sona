@@ -60,6 +60,11 @@ jobs:
           retention-days: 5
       - name: Install, upgrade, compare files and uninstall
         run: ./windows/check-install.ps1
+      - name: Upgrade from the original and custom installers
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: ./windows/check-install.ps1 -Published
       - uses: actions/upload-artifact@v6
         with:
           name: Sona-Windows-x64
