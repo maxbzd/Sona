@@ -7,10 +7,19 @@ const absolute=path=>new URL(path,base).href
 const pages=new Map(['','design/'].flatMap(path=>[
  [absolute(path),absolute(path)], [absolute(path+'index.html'),absolute(path)]
 ]))
-const files=['offline.json','manifest.webmanifest','sona-192.png','sona-512.png','sona-mask.png','design/sona.svg'].map(absolute)
+const shell=new Map(Object.entries(__SHELL_FILES__).map(([path,hash])=>[absolute(path),hash]))
 self.addEventListener('install',event=>event.waitUntil((async()=>{
  const cache=await caches.open(version)
- await cache.addAll([...new Set(pages.values()),...files].map(url=>new Request(url,{cache:'reload'})))
+ try{
+  // Cache.addAll commits atomically. Integrity covers both documents,
+  // the offline catalog, manifest and icons without touching saved audio.
+  await cache.addAll([...shell].map(([url,integrity])=>new Request(url,{
+   cache:'reload',redirect:'error',integrity
+  })))
+ }catch(error){
+  await caches.delete(version)
+  throw error
+ }
  await self.skipWaiting()
 })()))
 self.addEventListener('activate',event=>event.waitUntil((async()=>{
@@ -20,21 +29,23 @@ self.addEventListener('activate',event=>event.waitUntil((async()=>{
 async function navigate(request,key){
  // Native windows should open from the installed shell immediately. A new
  // worker stages updated pages in its own cache for the next launch.
- if(request.headers.get('X-Sona-Window')==='1'){
-  const ready=await caches.match(key,{cacheName:version})
-  if(ready)return ready
- }
- // Always try the current release first. Never delay a cold offline start
- // indefinitely on a network which is connected but unresponsive.
- let timeout
- try{
-  const response=await Promise.race([fetch(request),new Promise(resolve=>{
-   timeout=setTimeout(resolve,3500)
-  })])
-  if(response&&response.status<500)return response
- }catch{}finally{clearTimeout(timeout)}
  const cached=await caches.match(key,{cacheName:version})
  if(!cached)return fetch(request)
+ if(request.headers.get('X-Sona-Window')==='1')return cached
+
+ // fetch resolves at the headers. A response may then stall, end in the
+ // middle of a script, or contain a hosting error page with a 200 status.
+ // Keep accepting newer complete player documents on the first online visit.
+ const controller=new AbortController()
+ const timeout=setTimeout(()=>controller.abort(),3500)
+ try{
+  const live=await fetch(request,{signal:controller.signal})
+  if(live.status===200 && live.headers.get('Content-Type')?.includes('text/html')){
+   const html=await live.clone().text()
+   if(html.includes('id="play"') && html.includes('navigator.serviceWorker.register(') &&
+      html.trimEnd().endsWith('</body></html>'))return live
+  }
+ }catch{}finally{clearTimeout(timeout)}
  // The browser can report online behind a captive portal or during DNS loss.
  return new Response((await cached.text()).replace('<html lang="ru">','<html lang="ru" data-offline>'),
   {headers:{'Content-Type':'text/html; charset=utf-8'}})
@@ -72,6 +83,6 @@ self.addEventListener('fetch',event=>{
  else if(url.href.startsWith(studio)&&request.cache!=='no-store'&&!request.headers.has('Range')){
   event.respondWith(playback(request,url.href))
  }
- else if(files.includes(url.href))event.respondWith(
+ else if(shell.has(url.href)&&!key)event.respondWith(
   caches.match(url.href,{cacheName:version}).then(hit=>hit||fetch(request)))
 })

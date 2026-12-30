@@ -1,5 +1,6 @@
 """Build the public Sona player from the tracked web distribution only."""
 import argparse
+import base64
 import gzip
 import hashlib
 import json
@@ -60,7 +61,7 @@ def at_root(bundle):
     return installable(root, './').encode('utf-8')
 
 
-def build_shell(out):
+def build_shell(out, inventory=None):
     bundle = player_document()
     (out / 'design').mkdir(parents=True, exist_ok=True)
     (out / '.nojekyll').touch()
@@ -78,25 +79,37 @@ def build_shell(out):
     (out / 'design/index.html').write_text(installable(bundle, '../'), encoding='utf-8')
     (out / 'index.html').write_bytes(at_root(bundle))
     app = WEB / 'design/app'
-    digest = hashlib.sha256((out / 'index.html').read_bytes())
-    digest.update((out / 'design/index.html').read_bytes())
-    for filename in ['manifest.webmanifest', 'sona-192.png', 'sona-512.png', 'sona-mask.png']:
-        digest.update((app / filename).read_bytes())
+    assets = ['manifest.webmanifest', 'sona-192.png', 'sona-512.png', 'sona-mask.png']
+    for filename in assets:
         shutil.copyfile(app / filename, out / filename)
-    inventory = offline_index()
-    (out / 'offline.json').write_bytes(inventory)
-    digest.update(inventory)
+    icon = WEB / 'design/sona.svg'
+    if icon.is_symlink() or not icon.is_file():
+        raise RuntimeError(f'Invalid public asset: {icon}')
+    if icon.read_bytes().startswith(b'version https://git-lfs'):
+        raise RuntimeError(f'Unresolved LFS pointer: {icon}')
+    shutil.copyfile(icon, out / 'design/sona.svg')
+    (out / 'offline.json').write_bytes(offline_index() if inventory is None else inventory)
+
+    # Bind the worker to one complete set of shell resources. An HTTP 200
+    # during a partial deploy can be an error document or a previous revision.
+    shell = {'': out / 'index.html', 'design/': out / 'design/index.html'}
+    shell.update({name: out / name for name in ['design/sona.svg', 'offline.json', *assets]})
+    integrity = {name: 'sha256-' + base64.b64encode(hashlib.sha256(path.read_bytes()).digest()).decode('ascii')
+                 for name, path in shell.items()}
     worker = (app / 'sw.js').read_text(encoding='utf-8')
-    digest.update(worker.encode())
-    (out / 'sw.js').write_text(worker.replace('__BUILD__', digest.hexdigest()[:20]), encoding='utf-8')
+    worker = worker.replace('__SHELL_FILES__', json.dumps(integrity, separators=(',', ':')))
+    version = hashlib.sha256(worker.encode()).hexdigest()[:20]
+    (out / 'sw.js').write_text(worker.replace('__BUILD__', version), encoding='utf-8')
 
 
 def build(out):
     if out.exists() and any(out.iterdir()):
         raise SystemExit('Choose a new or empty output directory')
+    subprocess.run(['git', 'ls-files', '--error-unmatch', 'web/design/sona.svg'], cwd=ROOT,
+                   check=True, stdout=subprocess.DEVNULL)
     build_shell(out)
     tracked = subprocess.check_output(
-        ['git', 'ls-files', '-z', 'web/studio', 'web/design/sona.svg'], cwd=ROOT)
+        ['git', 'ls-files', '-z', 'web/studio'], cwd=ROOT)
     for name in tracked.decode().rstrip('\0').split('\0'):
         source = ROOT / name
         relative = source.relative_to(WEB)
