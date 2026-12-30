@@ -1,14 +1,21 @@
 /* The scene is framed independently from the controls. */
-:root{--faint:#ffffff16;--subtle:#aaa;--ash:#0b0b0b}
-#current{width:max-content;max-width:98vw;padding:2px 0;font-size:clamp(22px,min(2.4vw,4.1vh),46px);top:clamp(56%,calc(76% - 114px),63%)}
+:root{--faint:#ffffff16;--subtle:#aaa;--ash:var(--bg)}
+/* Title, timer and modes use one vertical rhythm. Percentages alone
+   separate the label from its timer on tall phones and large desktops. */
+:root{
+ --rail-y:min(78%,calc(100% - var(--base) / 2 - 98px));
+ --clock-y:calc(var(--rail-y) - clamp(62px,8.8vh,88px));
+ --title-y:calc(var(--clock-y) - clamp(52px,6.6vh,66px))
+}
+#current{width:max-content;max-width:98vw;padding:2px 0;font-size:clamp(23px,min(2.35vw,4vh),38px);top:var(--title-y);font-weight:450;letter-spacing:-.03em}
 #modeTitle{max-width:92vw;overflow:visible}
-#ribbon{width:min(96vw,calc(17 * var(--slot) + 36px));top:min(77%,calc(100% - var(--base) - 31px))}
+#ribbon{width:min(96vw,calc(17 * var(--slot) + 36px));top:var(--rail-y)}
 #modes button:is(:nth-child(5),:nth-child(9),:nth-child(14)){margin-left:12px}
 #modeHint{top:calc(100% - 3px);font-size:13px;color:#ddd}
 #volumePct{display:block;pointer-events:none;opacity:0;position:absolute;bottom:100%;font-size:12px;color:#ddd;translate:30% 0;transition:opacity .22s;font-variant-numeric:tabular-nums}
 #volumePct.changing,.volume:has(#vol:focus-visible) #volumePct{opacity:1}
 @keyframes waiting{to{transform:rotate(1turn)}}
-#problem,#exitHint,#toast{position:fixed;left:50%;transform:translateX(-50%);z-index:7;background:#131313ef;border:1px solid #ffffff1d;border-radius:24px;display:flex;align-items:center;gap:12px;padding:8px 17px;font-size:14px;color:#ddd;max-width:94vw;width:max-content;filter:none}
+#problem,#exitHint,#toast{position:fixed;left:50%;transform:translateX(-50%);z-index:7;background:var(--bg);border:1px solid var(--panel-line);border-radius:24px;display:flex;align-items:center;gap:12px;padding:8px 17px;font-size:14px;color:#ddd;max-width:94vw;width:max-content;filter:none}
 #toast,#problem{top:10%}
 #problem button,#toast button{padding:0 4px;color:#fff;font-weight:600;min-height:30px;border-radius:0}
 #exitHint{top:auto;bottom:5%;font-size:13px;pointer-events:none;animation:hintExit 1.88s both}
@@ -16,7 +23,7 @@
 #restore{z-index:8}
 .listening :is(.logo,.tools,.transport,.volume,#ribbon,#current,#allModes,#afterSession),.listening:not(.keepTime) #progress{pointer-events:none;opacity:0;transition:opacity 1s}
 .listening #space{cursor:none}
-#quickTimer,#progress,#afterSession{position:absolute;z-index:4;inset-inline:0;top:calc(min(77%,100% - var(--base) - 31px) - 66px);width:max-content;max-width:96vw;margin:0 auto;transform:translateY(-50%);transition:opacity .42s,color .25s,background-color .22s;padding:0 10px;gap:6px;font-size:13px;color:#bdbdbd}
+#quickTimer,#progress,#afterSession{position:absolute;z-index:4;inset-inline:0;top:var(--clock-y);width:max-content;max-width:96vw;margin:0 auto;transform:translateY(-50%);transition:opacity .42s,color .25s,background-color .22s;padding:0 10px;gap:6px;font-size:13px;color:#bdbdbd}
 #progress svg{height:15px;width:15px}
 #progress{display:flex;flex-direction:column;gap:12px;min-height:36px;line-height:1.45;font-variant-numeric:tabular-nums}
 #progress:after{display:none}
@@ -40,11 +47,11 @@
 #afterSession button{font-size:14px;color:#ccc;min-height:42px;padding-inline:14px}
 #afterSession button+button:before{content:"";position:absolute;left:-1px;width:1px;height:13px;background:#444}
 #afterSession button+button{position:relative}
-#collection .resumeRow{width:100%;background:#ffffff0a;border:1px solid var(--faint);border-radius:14px;justify-content:flex-start;padding:10px 15px;white-space:normal;font-size:14px;color:#eee;margin:0 auto 8px}
+#collection .resumeRow{width:100%;background:var(--bg);border:1px solid var(--edge);border-radius:14px;justify-content:flex-start;padding:10px 15px;white-space:normal;font-size:14px;color:#eee;margin:0 auto 8px}
 #collection .resumeRow span{margin-left:auto;color:#bbb;font-size:13px}
 #collection .resumeRow svg{width:16px;flex:none}
 #collection .resumeRow:hover{background:#ffffff13}
-#collection .savedSession{display:flex;align-items:center;min-height:48px;margin:0 0 8px;border:1px solid var(--faint);border-radius:14px;background:#ffffff0a}
+#collection .savedSession{display:flex;align-items:center;min-height:48px;margin:0 0 8px;border:1px solid var(--edge);border-radius:14px;background:var(--bg)}
 #collection .savedSession .resumeRow{flex:1;min-width:0;margin:0;padding-right:14px;text-align:left;background:none;border:0;border-radius:13px 0 0 13px}
 #collection .savedSession:has(.resumeRow:hover){background:#ffffff10}
 #collection .resumeRow .resumeName{margin:0;color:inherit;font:inherit}
@@ -77,38 +84,45 @@
 .groupArt:is(:hover,:focus-visible) h3 svg{color:white;translate:3px 0}
 .durationTop,.minuteBox{display:flex;align-items:center;justify-content:space-between}
 .minuteBox{gap:6px;cursor:text}
-.plan .minuteBox,.minuteBox input{font-size:23px;font-variant-numeric:tabular-nums;color:white;letter-spacing:-.04em}
+.plan .minuteBox,.minuteBox input{font-size:21px;font-variant-numeric:tabular-nums;color:white;letter-spacing:-.02em}
 .minuteBox input,.timeInput input{width:3.4ch;appearance:textfield;text-align:right;background:none;border:0;border-radius:0;cursor:text}
 input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-spin-button{appearance:none;margin:0}
 .minuteBox:focus-within{box-shadow:0 1px white}
-.planIntro p{margin:10px auto 0;max-width:320px;color:#aaa;text-wrap:balance}
+.planIntro p{margin:10px auto 0;max-width:340px;color:#aaa;font-size:14px;text-wrap:balance}
 .plan .presets{margin:0}
-.expected{min-height:40px;color:#bbb;padding:9px 0;font-size:13px}
+.expected{min-height:32px;color:#bbb;padding:7px 0;font-size:13px;text-align:center;text-wrap:balance}
 .plan button:disabled{opacity:.4;cursor:default}
 @media(min-width:900px) and (max-height:785px){
  .sessions .sceneArt{height:clamp(65px,12vh,93px);margin:0 auto 12px}
- .sessions button{min-height:44px}
+ .sessions button{min-height:46px}
 }
 @media(max-width:899px){
  .groupArt{display:contents}
  .groupArt .cover{grid-column:2;grid-row:1;width:clamp(90px,25vw,170px)}
  .groupArt .cover .sceneArt{width:100%;height:auto;aspect-ratio:12/5}
  .groupArt:focus-visible h3{text-decoration:underline}
- .planIntro p{margin:-10px auto 12px}
+ .planIntro p{margin:6px auto 16px}
 }
 @media(max-width:875px){
  #ribbon{width:100%;--slot:49px}
  #modes{padding-inline:14px;mask-image:linear-gradient(90deg,transparent,#000 24px,#000 calc(100% - 24px),transparent)}
 }
 @media(max-width:740px){
- #current{font-size:22px;top:59%}
- #ribbon{top:min(74%,calc(100% - var(--base) - 30px))}
+ #current{font-size:clamp(22px,6.35vw,26px)}
+ #current:has(#modeOptions:not([hidden])) #modeTitle{max-width:calc(100vw - 64px);font-size:clamp(18px,5.55vw,25px)}
  #modeHint{top:calc(100% - 8px)}
- #quickTimer,#progress{top:calc(min(74%,100% - var(--base) - 30px) - 58px)}
+ #modes button:is(:nth-child(5),:nth-child(9),:nth-child(14)){margin-left:8px}
 }
 @media(max-width:560px) and (orientation:portrait){
- #current,.inSession #current{top:55%;font-size:21px}
- #quickTimer,#progress{top:64%}
+ :root{
+  --top:max(clamp(70px,9.8dvh,92px),calc(2 * env(safe-area-inset-top) + 56px));
+  --base:max(clamp(108px,15dvh,144px),calc(2 * env(safe-area-inset-bottom) + 76px));
+  --rail-y:min(77%,calc(100% - var(--base) / 2 - 106px));
+  --clock-y:calc(var(--rail-y) - clamp(65px,9.3vh,90px));
+  --title-y:calc(var(--clock-y) - 49px)
+ }
+ .inSession #current{top:55%}
+ .inSession #modeTitle{font-size:clamp(20px,5.55vw,24px)}
  .inSession #progress{width:95vw;top:72%}
  .inSession #progress .stages{font-size:clamp(10px,3.15vw,13px)}
  #volumePct{display:none}
@@ -119,9 +133,13 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
  #exitHint{bottom:12%}
 }
 @media(max-height:700px){
- #current{top:55%}
- #quickTimer,#progress{top:62%}
- #ribbon{top:74%;margin-top:-30px}
+ :root{
+  --rail-y:min(76%,calc(100% - var(--base) / 2 - 92px));
+  --clock-y:calc(var(--rail-y) - 58px);
+  --title-y:calc(var(--clock-y) - 45px)
+ }
+ #current{font-size:clamp(21px,3.85vh,25px)}
+ #ribbon{margin-top:-30px}
  #modes{height:60px}
  #modes i{bottom:4px}
  #modeHint{top:calc(100% - 3px)}
@@ -148,16 +166,13 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
 /* Compact sound and timer panels. */
 dialog:not(#collection){
  inset:0;margin:auto;width:min(464px,94vw);height:fit-content;max-height:min(90dvh,810px);max-width:100%;
- background:var(--ash);color:#f5f5f5;filter:none;padding:0 24px 22px;border:1px solid #282828;border-radius:23px;
+ background:var(--ash);color:var(--ink);filter:none;padding:0 var(--inset) var(--inset);border:1px solid var(--panel-line);border-radius:var(--panel-radius);
  scroll-padding:92px 0 36px;scrollbar-color:#434343 transparent;box-shadow:0 24px 100px #000b
 }
-dialog:not(#collection)::backdrop{background:#0009;backdrop-filter:blur(7px)}
-dialog:not(#collection) .head{gap:10px;justify-content:center;padding:16px 0 12px;background:var(--ash);z-index:3}
-#panel{font-size:clamp(21px,1.75vw,25px);letter-spacing:-.04em;font-weight:500;line-height:1.15}
-#close{margin-left:auto;margin-right:-6px;background:#ffffff0a;color:#ccc;padding:0}
-#panelBack{margin-left:-12px;padding:0}
-#panelBack svg{transform:rotate(90deg)}
-#content{font-size:15px;letter-spacing:-.016em}
+dialog:not(#collection)::backdrop{background:#000b;backdrop-filter:blur(9px)}
+dialog:not(#collection) .head{gap:12px;min-height:76px;background:var(--bg);z-index:3}
+#panel{font-size:22px;letter-spacing:-.028em;font-weight:500;line-height:1.24;margin-right:auto;text-wrap:balance}
+#content{font-size:15px;letter-spacing:-.007em}
 #content p{margin:6px 0 20px;line-height:1.6;color:#aaa}
 #content button{border-radius:12px;min-width:0;min-height:44px;color:#eee;letter-spacing:-.015em}
 #content button:is(:hover,:focus-visible){background:#ffffff0a;color:white}
@@ -194,11 +209,11 @@ dialog:not(#collection) .head{gap:10px;justify-content:center;padding:16px 0 12p
 #content .soundRange input{width:100%;min-width:0}
 #content .soundRange output{text-align:right;font-size:12px;color:#aaa;font-variant-numeric:tabular-nums}
 #content .chips{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin:0 0 20px}
-#content .chips button{font-size:13px;min-height:44px;color:#ccc;background:#ffffff07}
+#content .chips button{font-size:13px;min-height:44px;color:#ccc;background:transparent;box-shadow:inset 0 0 0 1px var(--edge)}
 #content .chips .active{background:#ffffff19;color:white;box-shadow:inset 0 0 0 1px #ffffff42}
 #content .chips svg{width:14px;height:14px}
 #content .primary{color:black;justify-content:center;background:white;margin:22px 0 10px;border-radius:36px;min-height:49px}
-#content .primary:hover{background:#ddd;color:#000}
+#content .primary:hover{background:white;color:#000;box-shadow:0 0 0 4px #ffffff13}
 .trackRow{display:flex;align-items:center;min-height:54px;gap:2px;border-bottom:1px solid #ffffff0d}
 #content .trackRow .trackTitle{padding:8px 6px;gap:9px;flex:1;min-height:52px;font-size:14px}
 #content .trackRow .trackTitle span{flex:1;min-width:0;text-wrap:pretty}
@@ -209,13 +224,10 @@ dialog:not(#collection) .head{gap:10px;justify-content:center;padding:16px 0 12p
 #content .audition[aria-pressed=true]{background:#fff;color:#000}
 #content .trackTitle[aria-pressed=true]{color:white}
 #content .trackTitle[aria-pressed=true] svg{color:white;width:18px}
-@keyframes drawerIn{from{opacity:0;translate:0 9px;scale:.98}}
-@keyframes sheetIn{from{opacity:0;translate:0 18px}}
-body:not(.reduce) dialog[open]:not(#collection){animation:drawerIn .26s ease-out}
 @media(max-width:600px){
- dialog:not(#collection){padding:0 14px 14px;max-height:94dvh}
- body:not(.reduce) dialog[open]:not(#collection){animation:sheetIn .26s ease-out}
- dialog:not(#collection) .head{padding:12px 0}
+ dialog:not(#collection){max-height:94dvh}
+ dialog:not(#collection) .head{min-height:68px}
+ #panel{font-size:21px}
  #content .divider{margin-top:16px;padding-top:16px}
  #content .choices button{font-size:13px}
  #content .soundRange{grid-template-columns:minmax(76px,1fr) 42% 39px;gap:8px;font-size:14px}
@@ -272,13 +284,13 @@ dialog.timerMode:not(#collection){
 dialog.timerMode:not(#collection)::backdrop{
  background:radial-gradient(ellipse at center,#000 0%,#000e 32%,#0008 90%);backdrop-filter:blur(6px)
 }
-dialog.timerMode:not(#collection) .head{position:relative;justify-content:center;background:none;padding:0;height:44px}
-.timerMode #panel{font-size:18px;color:#d8d8d8;font-weight:450;letter-spacing:-.02em}
+dialog.timerMode:not(#collection) .head{position:relative;justify-content:center;background:none;padding:0;min-height:44px;height:44px}
+.timerMode #panel{margin:0;font-size:19px;color:#eee;font-weight:500;letter-spacing:-.021em}
 .timerMode #close{position:absolute;right:6%;margin:0;background:none;color:#aaa}
-.timerMode #close:hover{color:white}
+.timerMode #close:is(:hover,:focus-visible){color:white;background:#ffffff12}
 .timerMode #content{display:grid;justify-items:center}
 .timerMode .digits{display:flex;align-items:center;justify-content:space-between;width:min(360px,90%);margin:clamp(14px,4vh,40px) 0 6px}
-.timerMode #content .digits button{width:44px;border:1px solid #ffffff30;border-radius:50%;color:#ddd;font:300 24px system-ui;padding:0;justify-content:center}
+.timerMode #content .digits button{width:44px;height:44px;flex:none;border:1px solid var(--panel-line);border-radius:50%;color:#ddd;font:300 24px system-ui;padding:0;justify-content:center}
 .timerMode #content button:disabled{opacity:.3;cursor:default}
 .timerMode #content .timeInput{display:flex;align-items:baseline;justify-content:center;padding:0;margin:0;gap:11px;font-size:20px;color:#b5b5b5;cursor:text}
 .timerMode #content .timeInput input{
@@ -302,14 +314,13 @@ dialog.timerMode:not(#collection) .head{position:relative;justify-content:center
 .ticks i.major{height:28px;background:#ccc}
 .ticks i[data-minute]{height:38px}
 .ticks i[data-minute]:after{content:attr(data-minute);position:absolute;top:50px;left:50%;translate:-50%;color:#aaa;font:13px Manrope,sans-serif}
-.timerMode .times{display:flex;width:min(392px,95%);justify-content:space-between;margin:clamp(10px,3vh,32px) 0 clamp(16px,4vh,42px)}
+.timerMode .times{display:flex;width:min(392px,92%);justify-content:space-between;margin:clamp(10px,3vh,32px) 0 clamp(16px,4vh,42px)}
 .timerMode #content .times button{padding:0;justify-content:center;width:44px;border-radius:50%;font-size:15px;color:#bbb}
-.timerMode #content .times button[aria-pressed=true]{background:#ffffff16;color:#fff;box-shadow:inset 0 0 0 1px #ffffff48}
-.timerMode #content .primary{margin:0;width:min(242px,86%);font-size:15px;letter-spacing:-.02em}
+.timerMode #content .times button[aria-pressed=true]{background:transparent;color:#fff;box-shadow:inset 0 0 0 1px #ffffff78}
+.timerMode #content .primary{margin:0;width:min(244px,86%);font-size:15px;letter-spacing:-.012em;font-weight:550}
 .timerMode #content .clearTimer{margin-top:10px;font-size:14px;justify-content:center;gap:10px;color:#ccc}
 .timerMode #timerLeft{color:#aaa;font-variant-numeric:tabular-nums}
 /* Reveal the tape without changing the distance between minutes under the pointer. */
-body:not(.reduce) dialog.timerMode[open]:not(#collection){animation-name:sheetIn}
 @keyframes tuneIn{from{mask-size:63% 100%;opacity:0}}
 body:not(.reduce) .timerMode[open] .scale{animation:tuneIn .48s cubic-bezier(.2,.7,.2,1)}
 .reduce .ticks{transition:none}
@@ -390,12 +401,6 @@ body.reduce #play svg{animation:none;transition:none}
 }
 
 /* One compact surface for mode and session actions. */
-dialog[data-panel]:not(.timerMode) #panel{text-align:center;font-size:20px;padding:0 36px;text-wrap:balance}
-dialog[data-panel]:not(.timerMode) :is(#close,#panelBack){position:absolute;top:12px;margin:0;background:none}
-dialog[data-panel]:not(.timerMode) #close{right:-6px}
-dialog[data-panel]:not(.timerMode) #panelBack{left:-6px}
-dialog[data-panel]:not(.timerMode) :is(#close,#panelBack):hover{background:#ffffff0d}
-dialog[data-panel]:not(.timerMode) .head{min-height:68px}
 dialog:not(#collection)[data-panel=session]{width:min(430px,94vw)}
 #content .sessionLeft{justify-content:center;padding:0 0 22px;margin:0 0 10px}
 #sessionLeft{font-size:clamp(25px,4vh,36px);line-height:1.3;color:#fff;letter-spacing:-.045em}
@@ -422,19 +427,19 @@ dialog:not(#collection)[data-panel=nature]{scroll-padding-bottom:84px}
 #content .audition[aria-pressed=true]:hover{background:#eee;color:black}
 #content .chips{gap:8px;margin:6px 0 4px}
 #content .chips button{
- position:relative;display:flex;justify-content:center;flex-direction:column;gap:11px;
+ position:relative;display:flex;justify-content:center;flex-direction:column;gap:12px;
  padding:12px 2px;min-height:clamp(80px,12vh,110px);color:#bbb;border-radius:15px
 }
-#content .chips .signature{width:64%;max-width:76px;height:auto;color:#aaa}
+#content .chips .signature{width:64%;max-width:76px;height:auto;color:#aaa;overflow:visible}
 #content .chips button:is(:hover,:focus-visible) {background:#ffffff10;color:white}
-#content .chips button[aria-pressed=true]{color:white;background:#ffffff12;box-shadow:inset 0 0 0 1px #ffffff66}
+#content .chips button[aria-pressed=true]{color:white;background:#ffffff0b;box-shadow:inset 0 0 0 1px #ffffffb0}
 #content .chips button:is(:hover,[aria-pressed=true]) .signature{color:white}
-#content .chips svg:not(.signature){position:absolute;right:8px;top:6px;width:13px;height:13px}
+#content .chips svg:not(.signature){position:absolute;right:9px;top:8px;width:13px;height:13px}
 @media(max-width:430px){
- #content .chips{gap:5px}
- #content .chips button{font-size:clamp(11px,3.1vw,13px);padding:9px 1px}
+ #content .chips{gap:7px}
+ #content .chips button{font-size:clamp(11px,3.2vw,13px);padding:12px 2px 9px}
  #content .chips .signature{width:56%}
- #content .chips svg:not(.signature){top:3px;right:5px}
+ #content .chips svg:not(.signature){top:6px;right:6px}
  #content .roomRow{font-size:14px;padding-inline:8px}
  #content .roomRow small{font-size:11px}
 }
@@ -465,25 +470,22 @@ dialog:not(#collection)[data-panel=nature]{scroll-padding-bottom:84px}
  .groupArt:is(:hover,:focus-visible) .cover svg{opacity:.42}
 }
 @media(prefers-reduced-motion:no-preference){
- body:not(.reduce) dialog[open]::backdrop{animation:veilIn .26s both}
  body:not(.reduce) :is(#toast,#problem):not([hidden]){animation:noticeIn .28s ease-out}
  body.complete:not(.reduce) #afterSession{animation:noticeIn .48s ease-out}
- @keyframes veilIn{from{opacity:0}}
  @keyframes noticeIn{from{opacity:0;translate:0 5px}}
 }
 
 @keyframes resonateInk{50%{transform:scaleX(.91);opacity:.52}}
 .toneGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding-top:8px}
-#content .toneGrid button{justify-content:center;padding:0;min-height:62px;border-radius:15px;color:#ddd;background:#ffffff08;font-size:18px;gap:5px;font-variant-numeric:tabular-nums;transition:color .25s,background-color .25s}
+#content .toneGrid button{justify-content:center;padding:0;min-height:62px;border-radius:15px;color:#ddd;background:transparent;box-shadow:inset 0 0 0 1px var(--edge);font-size:18px;gap:5px;font-variant-numeric:tabular-nums}
 #content .toneGrid small{color:inherit;margin:0;font-size:12px;opacity:.65}
 #content .toneGrid button:hover{background:#ffffff16}
-#content .toneGrid button[aria-pressed=true]{color:black;background:#f4f4f4}
+#content .toneGrid button[aria-pressed=true]{color:black;background:var(--ink)}
 
 /* Match the controls to viewing height, even on ultrawide displays. */
 @media(min-width:1800px) and (min-height:1200px){
  :root{--ui:1.12}
  :is(.logo,.tools,.transport,.volume,#allModes,#quickTimer,#progress,#afterSession,#current,#ribbon,#restore,#problem,#toast,dialog){zoom:var(--ui)}
- body:not(.inSession) :is(#quickTimer,#progress){top:70%}
  #modeHint{font-size:14px}
  #ribbon{--slot:74px}
 }
@@ -498,3 +500,45 @@ dialog:not(#collection)[data-panel=nature]{scroll-padding-bottom:84px}
  body:has(dialog[open]) :is(.logo,.tools,.transport,.volume,#allModes,#quickTimer,#progress,#afterSession,#current,#ribbon){filter:blur(7px)}
  body dialog:not(#collection)[open]::backdrop,body #collection[open]::backdrop{backdrop-filter:none}
 }
+
+/* Reserve the final layout from the first paint. A single surface settles
+   first, then the labels become legible together. Never retain input on exit. */
+dialog{--arrival:10px;overflow-anchor:none}
+dialog>.head,dialog>.collectionHead,dialog>#content,dialog>#picks{transform-origin:50% 0}
+@media(max-width:560px){#collection{--arrival:22px}}
+@media(prefers-reduced-motion:no-preference){
+ @keyframes panelIn{from{opacity:0;translate:0 var(--arrival)}}
+ @keyframes veilIn{from{opacity:0}}
+ @keyframes contentIn{from{opacity:0;translate:0 5px}}
+ body:not(.reduce) dialog[open]{animation:panelIn .29s var(--enter)}
+ body:not(.reduce) dialog[open]::backdrop{animation:veilIn .24s both}
+ body:not(.reduce) dialog[open]>:is(#content,#picks){animation:contentIn .25s .045s var(--enter) backwards}
+ @supports (transition-behavior:allow-discrete) and (overlay:auto){
+  body:not(.reduce) dialog{transition:opacity .16s ease,translate .18s var(--settle),display .18s allow-discrete,overlay .18s allow-discrete}
+  body:not(.reduce) dialog::backdrop{transition:opacity .18s ease,display .18s allow-discrete,overlay .18s allow-discrete}
+  body:not(.reduce) dialog[open],body:not(.reduce) dialog[open]::backdrop{animation:none;transition-duration:.26s;transition-timing-function:var(--enter)}
+  body:not(.reduce) dialog:not([open]){opacity:0;translate:0 7px;pointer-events:none}
+  body:not(.reduce) dialog:not([open])::backdrop{opacity:0;pointer-events:none}
+  @starting-style{
+   body:not(.reduce) dialog[open]{opacity:0;translate:0 var(--arrival)}
+   body:not(.reduce) dialog[open]::backdrop{opacity:0}
+  }
+ }
+ @keyframes waveTouch{0%,100%{scale:1}42%{scale:1 1.24}}
+ @keyframes selectedTone{from{scale:.96}to{scale:1}}
+ @keyframes checkIn{from{opacity:0;scale:.75}}
+ .signature{transition:color .2s ease}
+ .signature path{transform-box:fill-box;transform-origin:center}
+ #content .chips button:is(:hover,:focus-visible) .signature path{animation:waveTouch .48s ease-in-out}
+ #content .chips button:is(:hover,:focus-visible) .signature path:nth-child(2){animation-delay:45ms}
+ #content .chips button:is(:hover,:focus-visible) .signature path:nth-child(3){animation-delay:90ms}
+ .chips button[aria-pressed=true] svg:not(.signature),.trackTitle[aria-pressed=true] svg{animation:checkIn .25s var(--enter)}
+ .toneGrid button[aria-pressed=true],.times button[aria-pressed=true]{animation:selectedTone .23s var(--enter)}
+ :is(#dismiss,#close,#panelBack,.collectionHead .return) svg{transition:rotate .26s var(--enter),translate .24s var(--enter)}
+ :is(#dismiss,#close):hover svg{rotate:8deg}
+ :is(#panelBack,.collectionHead .return):hover svg{translate:-2px 0}
+ .cover canvas.currentPreview{animation:veilIn .26s var(--enter)}
+ .cycleStrip{transition:opacity .16s}
+ .cycleStrip>:is(b,i){animation:checkIn .25s var(--enter)}
+}
+.cycleStrip.incomplete{opacity:.45}

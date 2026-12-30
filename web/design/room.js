@@ -15,6 +15,7 @@ const room=(()=>{
  const media=matchMedia('(prefers-reduced-motion: reduce)')
  function apply(){
   still=media.matches
+  if(still)for(const el of document.querySelectorAll('dialog[open]'))panelMotion.stop(el)
   requestPaint()
   body.classList.toggle('reduce',still)
   resetIdle()
@@ -340,12 +341,10 @@ const room=(()=>{
  }
  function paint(render,focus,scroll=0){
   stopTrial()
+  if(view!==render)panelMotion.change(dlg)
   dlg.classList.toggle('timerMode',render===timer)
   dlg.dataset.panel=render===natureControls?'nature':render===noiseControls?'noise':render===tones?'tones':
    render===layerList?'layers':render===sessionControls?'session':render===timer?'timer':'volume'
-  content.getAnimations().forEach(a=>a.cancel())
-  if(!still&&dlg.open&&view!==render)content.animate(
-   [{opacity:0,translate:'0 5px'},{opacity:1,translate:'0 0'}],{duration:220,easing:'ease-out'})
   view=render
   content.replaceChildren()
   back.hidden=!history.length
@@ -438,7 +437,8 @@ const room=(()=>{
    const h=(2+13*contour*(.65+.35*Math.sin(j*7.8+index))).toFixed(1)
    return 'M'+(2+j*4)+' '+(18-h)+'v'+2*h
   })
-  return '<svg class="signature" aria-hidden="true" viewBox="0 0 84 36"><path d="'+bars.join('')+'" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>'
+  const strokes=[0,7,14].map(start=>'<path d="'+bars.slice(start,start+7).join('')+'"/>')
+  return '<svg class="signature" aria-hidden="true" viewBox="0 0 84 36" stroke="currentColor" stroke-width="1.4" stroke-linecap="round">'+strokes.join('')+'</svg>'
  }
  function tones(){
   heading('Частота тона')
@@ -464,7 +464,16 @@ const room=(()=>{
   record.g.takes.slice(0,9).forEach((t,i)=>{
    const active=record.t===t
    const b=button(box,signature(i)+noiseName(t,i)+(active?icon('check'):''),()=>{
-    colorIndex=i;record={...record,t};auto=false;change();repaint()
+    if(record.t===t&&!auto)return
+    colorIndex=i;record={...record,t};auto=false;change()
+    // Preserve focus, the pressed state and the waveform during the crossfade.
+    for(const el of box.children){
+     el.setAttribute('aria-pressed',el===b)
+     el.classList.toggle('active',el===b)
+    }
+    const check=box.querySelector('svg:not(.signature)')
+    if(check)b.append(check)
+    else b.insertAdjacentHTML('beforeend',icon('check'))
    },active)
    b.setAttribute('aria-pressed',active)
   })

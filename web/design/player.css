@@ -8,8 +8,8 @@ button:focus-visible,input:focus-visible{outline:1px solid #aaa;outline-offset:3
 /* Center groups in layout. A fractional transform on the parent resamples
    neighboring icons when a child starts or stops a composited transition. */
 .logo,.tools{top:0;bottom:calc(100% - var(--top));margin-block:auto;height:max-content}
-.logo{left:var(--edgeX);font:600 14px Manrope;letter-spacing:.45em}
-.tools{right:calc(var(--edgeX) - 10px);gap:12px}
+.logo{left:var(--edgeX);font:650 14px Manrope;letter-spacing:.41em}
+.tools{right:calc(var(--edgeX) - 11px);gap:10px}
 .tools button{width:44px;height:44px}
 .tools svg,.volume svg{width:21px;stroke-width:1.45}
 #stageBounds{pointer-events:none;visibility:hidden}
@@ -19,10 +19,10 @@ button:focus-visible,input:focus-visible{outline:1px solid #aaa;outline-offset:3
 #progress{left:50%;transform:translateX(-50%);top:69%;font-size:12px;color:#ddd;width:170px;text-shadow:0 0 4px black}
 #progress:after{height:1px;margin-top:6px}
 .transport,.volume,#allModes{top:calc(100% - var(--base));bottom:0;height:max-content;margin-block:auto;gap:5px}
-#allModes{left:var(--edgeX);gap:13px;padding:0;font-weight:500;font-size:15px;color:#ddd}
+#allModes{left:var(--edgeX);gap:12px;padding:0;font-weight:500;font-size:15px;color:#ddd}
 #allModes svg{width:23px;height:23px}
 #allModes:hover{color:white}
-.transport{inset-inline:0;width:max-content;margin-inline:auto;gap:18px}
+.transport{inset-inline:0;width:max-content;margin-inline:auto;gap:16px}
 .transport button{width:44px;height:44px;color:#bbb}
 .transport button:hover{color:white}
 #previousMode svg,#followingMode svg{transform:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round;fill:none;width:22px;height:22px}
@@ -38,47 +38,51 @@ button:focus-visible,input:focus-visible{outline:1px solid #aaa;outline-offset:3
 
 /* Scenario browser and duration picker */
 #collection{
- --gutter:clamp(24px,3.3vw,48px);
+ --gutter:clamp(24px,3.2vw,40px);
  position:fixed;inset:0;margin:auto;padding:0 var(--gutter) clamp(24px,4vh,44px);
- width:min(1020px,94vw);max-width:96vw;height:fit-content;max-height:92dvh;
+ width:min(1040px,94vw);max-width:96vw;height:fit-content;max-height:92dvh;
  overflow:auto;scrollbar-color:#444 transparent;
- background:#080808;color:#fafafa;scroll-padding-top:100px;border:1px solid #ffffff20;border-radius:26px;
+ background:var(--bg);color:var(--ink);scroll-padding-top:96px;border:1px solid var(--panel-line);border-radius:var(--panel-radius);
  box-shadow:0 36px 100px #000b;filter:none
 }
-#collection::backdrop{background:#0009;backdrop-filter:blur(9px)}
-.collectionHead{display:flex;align-items:center;gap:18px;min-height:clamp(74px,10.5vh,98px);position:sticky;top:0;background:#080808;z-index:1}
-.collectionHead h2{margin-right:auto;font:500 clamp(24px,2.2vw,32px)/1.2 Manrope,sans-serif;letter-spacing:-.045em}
-#dismiss,.collectionHead .return{padding:0;color:#ccc}
-#dismiss{margin-right:-10px;background:#ffffff0b}
-#dismiss svg{width:22px;height:22px;stroke-width:1.4}
-.collectionHead .return{margin:0 -14px 0 -11px}
-.collectionHead .return svg{transform:rotate(90deg)}
-#dismiss:hover,.collectionHead .return:hover{color:white}
-#dismiss:hover,.collectionHead .return:hover{background:#ffffff10}
-.sessions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(32px,4.2vw,60px)}
+#collection::backdrop{background:#000b;backdrop-filter:blur(9px)}
+.collectionHead{display:flex;align-items:center;gap:14px;min-height:clamp(76px,10vh,88px);position:sticky;top:0;background:var(--bg);z-index:1}
+.collectionHead h2{margin-right:auto;font:500 clamp(23px,1.96vw,28px)/1.24 var(--display);letter-spacing:-.028em}
+/* Keep the visible controls centred on the same optical edge in every panel. */
+:is(#dismiss,#close,#panelBack,.collectionHead .return){
+ flex:0 0 42px;width:42px;height:42px;padding:0;color:#c5c5c5;border-radius:50%
+}
+:is(#dismiss,#close){margin-right:-11px}
+:is(#panelBack,.collectionHead .return){margin:0 -6px 0 -11px}
+:is(#dismiss,#close) svg{width:21px;height:21px;stroke-width:1.45}
+:is(#panelBack,.collectionHead .return) svg{transform:rotate(90deg)}
+:is(#dismiss,#close,#panelBack,.collectionHead .return):is(:hover,:focus-visible){color:white;background:#ffffff12}
+.sessions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(32px,4.6vw,64px)}
 .sceneArt{
  width:100%;height:clamp(82px,14vh,142px);color:#f9f9f9;
  mask-image:linear-gradient(to right,transparent,#000 18% 82%,transparent);
 }
 .sessions section{min-width:0}
-.sessions .sceneArt{margin:1vh auto clamp(18px,3vh,32px)}
-.sessions h3{font-size:clamp(17px,1.55vw,21px);line-height:1.35;font-weight:500;letter-spacing:-.035em;margin:0 0 12px}
+.sessions .sceneArt{margin:4px auto clamp(14px,2.4vh,22px)}
+.sessions h3{font-size:clamp(17px,1.5vw,20px);line-height:1.35;font-weight:550;letter-spacing:-.024em;margin:0 0 12px}
 .sessions button{
  display:flex;position:relative;width:calc(100% + 24px);margin-inline:-12px;
- border-radius:10px;padding:9px 12px;min-height:clamp(44px,5.8vh,56px);color:#ccc;
- text-align:left;white-space:normal;font-size:clamp(14px,1.3vw,15px);letter-spacing:-.015em
+ border-radius:12px;padding:10px 12px;min-height:clamp(46px,5.8vh,54px);color:#d3d3d3;gap:6px;
+ text-align:left;white-space:normal;font-size:clamp(14px,1.3vw,15px);letter-spacing:-.006em
 }
-.sessions small{margin-left:auto;white-space:nowrap;font-size:13px;color:#a1a1a1;font-variant-numeric:tabular-nums;transition:color .2s,translate .25s}
-.sessions button svg{position:absolute;right:9px;width:16px;height:16px;opacity:0;transform:rotate(-90deg);transition:opacity .22s}
+.sessions small{order:2;margin-left:auto;white-space:nowrap;font-size:13px;color:#999;font-variant-numeric:tabular-nums;transition:color .2s}
+.sessions button svg{width:14px;height:14px;opacity:0;color:#aaa;transform:rotate(-90deg);translate:-4px 0;transition:opacity .18s,translate .27s var(--enter)}
 .sessions button:is(:hover,:focus-visible){color:white;background:#ffffff0e}
-.sessions button:is(:hover,:focus-visible) small{color:#ccc;translate:-19px 0}
-.sessions button:is(:hover,:focus-visible) svg{opacity:1}
+.sessions button:is(:hover,:focus-visible) small{color:#eee}
+.sessions button:is(:hover,:focus-visible) svg{opacity:1;translate:0}
+.sessions button:enabled:active{transform:none;background:#ffffff1c}
+@media(hover:none),(min-width:900px) and (max-width:1040px){.sessions button svg{display:none}}
 .sessions button[aria-current]{color:white;background:#ffffff14}
 .sessions button[aria-current]::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor;flex:none}
 .sessions button[aria-current] small{color:#ddd}
 #collection :focus-visible{outline-offset:0}
 #collection #dismiss:focus-visible{outline-color:#666}
-.plan{display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:6%;padding:clamp(12px,4.8vh,60px) 0}
+.plan{display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:clamp(24px,4vw,60px);padding:clamp(8px,2.4vh,28px) 0 clamp(12px,3.5vh,40px)}
 .planIntro{text-align:center}
 #collection canvas.sceneArt{display:block;position:static;z-index:auto;object-fit:contain}
 .scoreGallery{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(10px,3.8vh,44px) 12px}
@@ -103,17 +107,17 @@ button:focus-visible,input:focus-visible{outline:1px solid #aaa;outline-offset:3
  .sleepGallery button:last-child{grid-column:1/-1;justify-self:center;width:calc(50% - 3px)}
 }
 .planIntro .sceneArt{height:auto;max-height:174px}
-.planIntro h3{font-size:clamp(25px,2.45vw,36px);font-weight:400;letter-spacing:-.04em;color:white;margin:20px 0 0;text-wrap:balance}
+.planIntro h3{font-size:clamp(24px,2.2vw,32px);font-weight:450;letter-spacing:-.027em;line-height:1.25;color:white;margin:18px 0 0;text-wrap:balance}
 .planControls{max-width:400px;width:100%;justify-self:center}
 .plan label{font-size:15px;padding:0;color:#bbb}
 .plan output{color:white;font-size:24px;letter-spacing:-.035em;font-variant-numeric:tabular-nums}
 #duration{width:100%;margin:6px 0 16px}
 .presets{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:0 0 28px}
-.presets button{min-width:0;padding:0;font-size:14px;color:#bbb;background:#ffffff09;border-radius:12px}
+.presets button{min-width:0;padding:0;font-size:14px;color:#bbb;background:transparent;box-shadow:inset 0 0 0 1px var(--edge);border-radius:13px}
 .presets button:hover{color:white;background:#ffffff16}
-.presets [aria-pressed=true]{color:white;background:#ffffff20;box-shadow:inset 0 0 0 1px #ffffff80}
-.plan .primary{background:white;color:black;padding:15px;gap:10px;width:100%;font-weight:600}
-.plan .primary:hover{background:#ddd}
+.presets [aria-pressed=true]{color:white;background:#ffffff0c;box-shadow:inset 0 0 0 1px #ffffffac}
+.plan .primary{background:var(--ink);color:black;padding:14px;gap:10px;width:100%;min-height:50px;font-weight:600}
+.plan .primary:hover{background:white;box-shadow:0 0 0 4px #ffffff13}
 .plan .primary svg{width:16px;height:16px}
 .plan .primary+button{margin-top:8px;width:100%}
 @media(min-width:900px) and (max-width:1024px){
@@ -125,20 +129,20 @@ button:focus-visible,input:focus-visible{outline:1px solid #aaa;outline-offset:3
  #collection{width:min(94vw,620px);--gutter:clamp(20px,5vw,36px);scroll-padding-top:80px}
  .sessions{display:block}
  .sessions section{display:grid;grid-template-columns:1fr auto;align-items:center}
- .sessions section+section{margin-top:20px;border-top:1px solid #222;padding-top:14px}
+ .sessions section+section{margin-top:18px;border-top:1px solid var(--faint);padding-top:18px}
  .sessions .sceneArt{grid-column:2;grid-row:1;margin:0;width:clamp(90px,25vw,170px);height:auto}
  .sessions h3{grid-column:1;grid-row:1;font-size:19px;margin:10px 0}
  .sessions button{grid-column:1/-1;font-size:15px}
  .plan{display:block;padding:0}
  .planIntro .sceneArt{max-height:100px}
- .planIntro h3{margin:10px 0 20px}
+ .planIntro h3{margin:14px 0 8px}
  .planControls{margin-inline:auto}
 }
 @media(max-width:560px){
  #collection{width:100vw;max-width:100vw;max-height:94dvh;inset:auto 0 0;border-radius:22px 22px 0 0;border-width:1px 0 0;padding-bottom:max(26px,env(safe-area-inset-bottom))}
- .collectionHead{gap:10px;min-height:66px}
+ .collectionHead{gap:10px;min-height:68px}
  .collectionHead h2{font-size:21px}
- .collectionHead .return{margin-right:-8px}
+ .collectionHead .return{margin-right:-4px}
  .sessions h3{font-size:17px}
  .sessions button{min-height:46px}
 }
@@ -174,7 +178,6 @@ button:focus-visible,input:focus-visible{outline:1px solid #aaa;outline-offset:3
  @keyframes starlight{50%{opacity:.42}}
  @keyframes driftWater{50%{translate:-5px 0}}
 }
-dialog:not(#collection),dialog:not(#collection) .head{background:#0b0b0b}
 #content button:hover{background:#ffffff0b}
 #content .primary:hover{background:#ddd}
 #content .intro .orb{color:white!important}
@@ -182,8 +185,8 @@ dialog:not(#collection),dialog:not(#collection) .head{background:#0b0b0b}
  :root{--base:112px;--edgeX:5vw;--top:80px}
  .logo{font-size:12px}
  .tools{gap:2px}
- .transport{gap:2px}
- #play{width:50px;height:50px}
+ .transport{gap:5px}
+ #play{width:54px;height:54px}
  #play:hover{box-shadow:0 0 0 1.3px #f4f4f4,0 0 6px #ffffff30}
  .volume{gap:0}
  .volume input{width:58px}
@@ -206,10 +209,6 @@ dialog:not(#collection),dialog:not(#collection) .head{background:#0b0b0b}
  #progress{top:69%;font-size:11px}
  #play{width:45px;height:45px}
 }
-@media(prefers-reduced-motion:no-preference){
- body:not(.reduce) dialog[open]{animation:appear .32s ease-out}
- @keyframes appear{from{opacity:0;translate:0 6px}}
-}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important}}
 
 
@@ -228,7 +227,7 @@ dialog:not(#collection),dialog:not(#collection) .head{background:#0b0b0b}
 #restore{
  position:fixed;z-index:5;top:calc(var(--top)/2 - 22px);right:calc(var(--edgeX) - 10px);
  width:44px;height:44px;color:white;opacity:0;transition:opacity .35s;
- background:#141414c9;cursor:pointer
+ background:var(--bg);border:1px solid var(--panel-line);cursor:pointer
 }
 .hint #restore,#restore:focus-visible{opacity:.9}
 
@@ -244,6 +243,8 @@ dialog:not(#collection),dialog:not(#collection) .head{background:#0b0b0b}
  .volume{right:1px}
  .volume :is(#next,#mute){width:40px;min-width:40px}
  .transport{gap:0}
+ .transport button:not(#play){width:40px;min-width:40px}
+ #play{width:50px;height:50px}
 }
 
 /* Horizon. The hit areas stay fixed while the symbols move. */
@@ -256,7 +257,7 @@ dialog:not(#collection),dialog:not(#collection) .head{background:#0b0b0b}
 }
 #modes{position:relative;display:flex;align-items:center;overflow-x:auto;scrollbar-width:none;height:78px;overscroll-behavior-x:contain;touch-action:pan-x}
 #modes::-webkit-scrollbar{display:none}
-#modes button{flex:0 0 var(--slot);height:60px;position:relative;padding:0;border-radius:12px;color:#ffffffbf;transition:color .28s;outline-offset:-3px}
+#modes button{flex:0 0 var(--slot);height:min(100%,60px);position:relative;padding:0;border-radius:12px;color:#ffffffbf;transition:color .28s;outline-offset:-3px}
 #modes .glyph{width:clamp(28px,2.2vw,38px);height:auto;stroke-width:1.95;overflow:visible;transition:transform .46s cubic-bezier(.22,.7,.24,1),scale .24s ease-out}
 #modes [aria-pressed=true]{color:#fff}
 #modes [aria-pressed=true] .glyph{transform:translateY(-3px) scale(1.25);stroke-width:2.1}

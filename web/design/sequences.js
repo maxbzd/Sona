@@ -161,6 +161,7 @@ const sequences=(()=>{
   if(live)live.textContent=time
  }
  function page(title,previous){
+  panelMotion.change(shelf)
   heading.textContent=title
   link.hidden=true
   back.hidden=!previous
@@ -170,7 +171,6 @@ const sequences=(()=>{
   root.className='sequencePage'
   picks.append(root)
   shelf.scrollTop=0
-  if(!still)root.animate([{opacity:0,translate:'0 5px'},{opacity:1,translate:'0 0'}],{duration:220})
   return root
  }
  function text(parent,tag,label){
@@ -274,10 +274,14 @@ const sequences=(()=>{
    start.disabled=save.disabled=!ok
    start.innerHTML=svg('play')+'Начать'+(ok?' · '+duration(total(plan)):'')
   }
-  function draw(target){
+  function draw(target,direction){
+   panelMotion.shift(rows,()=>renderSteps(target,direction),plan.steps[target])
+  }
+  function renderSteps(target,direction){
    rows.replaceChildren()
    plan.steps.forEach((step,j)=>{
     const row=text(rows,'div','')
+    row.step=step
     const pick=button(row,emblem(step[0])+'<span>'+titles[step[0]]+'</span>'+svg('chevron'),()=>choose(plan,origin,j))
     pick.className='pickStep'
     const field=text(row,'label','')
@@ -291,7 +295,7 @@ const sequences=(()=>{
     for(const delta of [-1,1]){
      const k=j+delta
      const arrow=control(row,delta<0?'Переместить выше':'Переместить ниже',svg('chevron'),()=>{
-      plan.steps.splice(k,0,...plan.steps.splice(j,1));draw(k)
+      plan.steps.splice(k,0,...plan.steps.splice(j,1));draw(k,arrow.className)
      })
      arrow.className=delta<0?'stepUp':'stepDown'
      arrow.disabled=!plan.steps[k]
@@ -302,7 +306,12 @@ const sequences=(()=>{
    })
    add.hidden=plan.steps.length>=16
    update()
-   if(target!=null)rows.children[target].firstElementChild.focus()
+   if(target!=null){
+    const row=rows.children[target]
+    const arrow=direction&&row.querySelector('.'+direction+':enabled')
+    ;(arrow||row.firstElementChild).focus({preventScroll:true})
+    if(target!==0||direction)row.scrollIntoView({block:'nearest',behavior:'instant'})
+   }
   }
   draw(focus)
  }
@@ -378,11 +387,15 @@ const sequences=(()=>{
     if(!input.validity.valid)error='Введите целое число от 1 до '+limits[k]
    })
    launchButton.disabled=!!error
-   strip.replaceChildren()
+   // Keep the last valid score while an input is empty. Resize the
+   // existing intervals so an edit never flashes a blank strip.
+   strip.classList.toggle('incomplete',!!error)
    if(error){summary.textContent=error;return}
-   for(let j=0;j<count;j++){
-    if(j)text(strip,'i','').style.flexGrow=rest
-    text(strip,'b','').style.flexGrow=work
+   const length=count*2-1
+   while(strip.childElementCount>length)strip.lastElementChild.remove()
+   for(let j=0;j<length;j++){
+    const segment=strip.children[j]||text(strip,j%2?'i':'b','')
+    segment.style.flexGrow=j%2?rest:work
    }
    const sum=count*work+(count>1?(count-1)*rest:0)
    summary.textContent=count===1?'Один интервал · '+duration(work):'Всего '+duration(sum)+' · В фокусе '+duration(work*count)

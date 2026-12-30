@@ -116,6 +116,7 @@
  const back=shelf.querySelector('.return')
  sequences.init(sessions)
  function sessions(){
+  panelMotion.change(shelf)
   $('#sequences').hidden=false
   $('#collectionTitle').textContent='Сценарии'
   back.hidden=true
@@ -181,7 +182,6 @@
    }
    list.append(group)
   }
-  reveal()
  }
  function focusRow(){
   const row=picks.querySelector('[aria-current]')||picks.querySelector('.sessions button')
@@ -208,6 +208,7 @@
  const scoreCanvas='<canvas class="sceneArt" width="480" height="200" aria-hidden="true"></canvas>'
  // A direct link for comparing all the scores in one section without starting audio.
  function scoreGallery(section){
+  panelMotion.change(shelf)
   $('#collectionTitle').textContent=section.name
   $('#sequences').hidden=true
   back.hidden=false
@@ -220,7 +221,6 @@
    previewScore(i,item.querySelector('canvas'))
   }
   shelf.scrollTop=0
-  reveal()
  }
  // Run just one clock for visible previews. Stop immediately on close
  // and preserve the current phase across a motion preference change.
@@ -294,10 +294,10 @@
   fitPreview.observe(canvas)
  }
  function plan(i,returnTo=sessions){
+  panelMotion.change(shelf)
   if(i===18&&!(timed()&&record.i===18&&!finished)){
    sequences.focusPlan(returnTo)
    previewScore(i,picks.querySelector('canvas.sceneArt'))
-   reveal()
    return
   }
   const editing=timed()&&record.i===i&&!finished
@@ -366,12 +366,6 @@
   }
   shelf.scrollTop=0
   input.focus({preventScroll:true})
-  reveal()
- }
- function reveal(){
-  if(still||!shelf.open)return
-  picks.getAnimations().forEach(a=>a.cancel())
-  picks.animate([{opacity:0,translate:'0 6px'},{opacity:1,translate:'0 0'}],{duration:260,easing:'ease-out'})
  }
  function browseSounds(){
   if(document.body.classList.contains('cinema'))document.getElementById('restore').click()

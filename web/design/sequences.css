@@ -1,9 +1,9 @@
 /* The sequence controls only take space inside the scenario sheet. */
-#sequences{font-size:14px;min-height:38px;padding-inline:16px;color:#ddd;border:1px solid #ffffff25}
+#sequences{font-size:14px;min-height:40px;padding-inline:16px;color:#ddd;border:1px solid var(--edge)}
 #sequences:hover{color:white;border-color:#ffffff56;background:#ffffff09}
 #collection:has(.sequencePage){width:min(684px,95vw);--gutter:clamp(20px,3vw,38px);scroll-padding-bottom:112px}
-.sequencePage{font-size:15px;color:#eee;letter-spacing:-.018em}
-.sequencePage p{margin:-3px 0 24px;color:#ababab;font-size:14px}
+.sequencePage{font-size:15px;color:#eee;letter-spacing:-.008em}
+.sequencePage p{margin:0 0 22px;color:#ababab;font-size:14px}
 .sequencePage h3{font-size:22px;font-weight:450;margin:0 0 10px;overflow-wrap:anywhere}
 .sequencePage button{color:#ccc}
 .sequencePage button:hover{background:#ffffff0b;color:white}
@@ -13,48 +13,50 @@
 .sequencePage .glyph{width:30px;height:30px;stroke-width:1.9}
 .sequenceGrid,.sequencePicker{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .sequenceGrid button{display:grid;grid-template-columns:1fr auto;justify-items:start;text-align:left;
- gap:12px 6px;border:1px solid #ffffff0c;background:#121212;border-radius:18px;padding:20px 16px 18px;
+ gap:10px 8px;border:1px solid var(--edge);background:var(--bg);border-radius:18px;padding:16px 18px;
  font-size:15px;white-space:normal}
-.sequenceGrid button:hover{border-color:#ffffff35;background:#191919}
-.sequenceGrid strong{font-weight:500;color:white;overflow-wrap:anywhere}
+.sequenceGrid button:hover{border-color:#ffffff54;background:#ffffff0a}
+.sequenceGrid strong{font-weight:550;color:white;overflow-wrap:anywhere}
 .sequenceGrid small,.sequenceHistory small{font-size:13px;color:#aaa;font-variant-numeric:tabular-nums}
-.sequencePath{grid-column:1/-1;display:flex;align-items:center;gap:8px;min-height:45px}
-.sequencePath i{width:16px;height:1px;background:#444}
+.sequencePath{grid-column:1/-1;display:flex;align-items:center;gap:8px;min-height:40px}
+.sequencePath i{width:16px;height:1px;background:#555}
 .sequenceGrid button:is(:focus-visible,:hover) .sequencePath{color:white}
 .sequenceGrid button:is(:focus-visible,:hover) i{background:#999}
-.sequencePage .makeSequence,.sequencePage .addStep{margin:20px auto 0;padding-inline:20px;font-size:14px}
+.sequencePage .makeSequence,.sequencePage .addStep{margin:22px auto 0;padding-inline:20px;font-size:14px}
 .sequencePage .makeSequence{color:#111;background:white;min-height:48px}
-.sequencePage .makeSequence:hover{background:#ddd;color:black}
+.sequencePage .makeSequence:hover{color:black;box-shadow:0 0 0 4px #ffffff16}
 .sequencePicker{gap:5px 16px}
 .sequencePicker button{justify-content:flex-start;font-size:15px;border-radius:12px;min-height:56px;gap:14px;text-align:left}
 .sequencePicker [aria-pressed=true]{background:#ffffff10;color:white}
 .sequencePicker [aria-pressed=true] svg:last-child{margin-left:auto}
 .sequencePage input{background:transparent;border:0;color:white;border-radius:0;cursor:text}
-.sequenceEditor>input{width:100%;font-size:23px;letter-spacing:-.03em;font-weight:450;margin:0 0 12px;border-bottom:1px solid transparent;padding:3px 0}
+.sequenceEditor>input{width:100%;font-size:22px;letter-spacing:-.024em;font-weight:450;margin:0 0 8px;border-bottom:1px solid transparent;padding:3px 0}
 .sequenceEditor>input:is(:hover,:focus){outline:0;border-color:#666}
 .sequenceRows>div,.sequenceHistory>div{display:flex;align-items:center;min-height:65px;border-bottom:1px solid #ffffff12}
+.sequenceRows{isolation:isolate}
+.sequenceRows>div{position:relative}
 .sequenceRows>div:first-child,.sequenceHistory>div:first-child{border-top:1px solid #ffffff12}
-.sequenceRows button{padding:0;min-width:38px;color:#aaa}
+.sequenceRows button{padding:0;min-width:40px;color:#aaa}
 .sequenceRows .stepUp svg{rotate:180deg}
-.sequenceRows .pickStep{flex:1;justify-content:flex-start;border-radius:10px;gap:12px;color:#eee;white-space:normal;text-align:left;padding:0 8px;font-size:15px}
+.sequenceRows .pickStep{flex:1;min-width:0;justify-content:flex-start;border-radius:10px;gap:12px;color:#eee;white-space:normal;text-align:left;padding:0 8px;font-size:15px}
 .pickStep svg:last-child{color:#999;width:15px}
 .sequenceRows label{display:flex;align-items:center;margin-inline:8px 22px;font-size:13px;gap:6px;color:#aaa}
 .sequenceRows input{appearance:textfield;text-align:right;font-size:16px;min-height:38px;width:4.3ch;border-bottom:1px solid #444;line-height:1.2;font-variant-numeric:tabular-nums}
 .sequenceRows input:is(:hover,:focus){border-color:white;outline:none}
-.sequenceActions{display:flex;justify-content:center;align-items:center;gap:10px;position:sticky;bottom:0;background:#080808;padding-top:18px;box-shadow:0 -12px 15px #080808,0 28px 0 16px #080808}
+.sequenceActions{display:flex;justify-content:center;align-items:center;gap:10px;position:sticky;bottom:0;background:var(--bg);padding-top:16px;box-shadow:0 -10px 14px var(--bg),0 28px 0 16px var(--bg);z-index:1}
 .sequenceActions button{min-height:46px;font-size:14px;padding-inline:16px}
 .sequenceActions .primary{background:#fff;color:#080808;padding-inline:22px;font-weight:550}
-.sequenceActions .primary:hover{background:#ddd;color:#080808}
+.sequenceActions .primary:hover{color:#080808;box-shadow:0 0 0 4px #ffffff15}
 .sequenceHistory>div{gap:16px;color:#969696}
 .sequenceHistory small{margin-left:auto}
 .sequenceHistory .now,.sequenceHistory .now small{color:white}
 .sequenceHistory .now small{font-size:18px}
 @media(max-width:660px){
  .sequenceGrid{grid-template-columns:1fr}
- .sequenceGrid button{padding:12px;gap:8px}
+ .sequenceGrid button{padding:14px 16px;gap:8px}
  .sequenceRows label{margin-inline:4px}
- .sequenceRows button{min-width:32px}
- .sequenceRows .pickStep{padding:0;gap:6px;font-size:14px}
+ .sequenceRows button{min-width:38px}
+ .sequenceRows .pickStep{padding:0;gap:8px;font-size:14px;min-width:0}
  .sequenceRows .glyph{width:22px}
  .sequenceActions{gap:3px;flex-wrap:wrap}
  .sequenceActions button,.sequenceActions .primary{padding-inline:10px;font-size:13px}
@@ -65,18 +67,32 @@
  .collectionHead:has(#sequences:not([hidden])){gap:5px}
  #sequences{font-size:12px;padding-inline:9px}
  .sequencePicker{grid-template-columns:1fr}
- .sequenceRows .pickStep svg:last-child{display:none}
- .sequenceRows .pickStep{font-size:13px}
- .sequenceRows .pickStep .glyph{display:none}
- .sequenceRows .pickStep span{text-decoration:underline;text-decoration-color:#555;text-underline-offset:4px}
+ /* Reserve a column for each touch target. The duration belongs to the mode. */
+ .sequenceRows>div{
+  display:grid;grid-template-columns:minmax(0,1fr) repeat(3,clamp(38px,10.6vw,44px));
+  grid-template-rows:minmax(38px,auto) 38px;align-items:center;padding:4px 0
+ }
+ .sequenceRows .pickStep{grid-area:1/1;min-height:38px;margin-right:4px;gap:7px}
+ .sequenceRows .pickStep span{line-height:1.3;overflow-wrap:anywhere}
+ .sequenceRows label{grid-area:2/1;justify-content:flex-start;padding:0 0 0 29px;min-height:38px;margin:0}
+ .sequenceRows input{width:3.7ch;height:32px;min-height:32px;text-align:center;padding:0}
+ .sequenceRows button:not(.pickStep){grid-row:1/3;width:100%;min-height:44px}
+ .sequenceRows button:last-child{justify-self:end}
+ .sequenceActions{gap:6px}
+ .sequenceEditor .sequenceActions{align-items:center}
+ .sequenceActions .primary{padding-inline:14px}
  .sequenceEditor>input{font-size:19px}
  .sequencePage p{font-size:13px}
  .sequenceActions .primary{min-height:43px}
 }
 @media(max-width:385px){
- #collection:has(.sequencePage) .collectionHead h2{font-size:17px}
+ #collection:has(.sequencePage) .collectionHead h2{font-size:clamp(17px,5vw,19px)}
+ .sequenceRows .pickStep .glyph{display:none}
+ .sequenceRows label{padding:0}
+ .sequenceRows .pickStep{font-size:13px}
  #collection:has(#sequences:not([hidden])){--gutter:14px}
- #sequences{font-size:11px;padding-inline:7px}
+ #sequences{font-size:11.5px;padding-inline:9px}
+ .collectionHead:has(#sequences:not([hidden])) h2{font-size:19px}
  .sequenceEditor .sequenceActions .primary{width:100%}
 }
 @media(max-height:630px){
@@ -98,19 +114,40 @@
 .cycleFields span{display:flex;align-items:baseline;justify-content:center;min-width:92px;color:#999;font-size:13px}
 .cycleFields input{font:500 19px Manrope,sans-serif;color:white;background:none;width:3.4ch;text-align:center;border:0;padding:0;appearance:textfield;font-variant-numeric:tabular-nums}
 .cycleFields input::-webkit-inner-spin-button,.cycleFields input::-webkit-outer-spin-button{appearance:none;margin:0}
-.cycleFields button{border:1px solid #ffffff24;border-radius:50%;width:36px;min-height:36px;padding:0;font-size:20px;font-weight:400}
-.cycleFields button:hover{background:#ffffff14}
+.cycleFields button{border:1px solid var(--edge);border-radius:50%;width:42px;min-width:42px;height:42px;min-height:42px;padding:0;font:300 22px/1 system-ui}
+.cycleFields button:enabled:hover{background:#ffffff12;border-color:#ffffff50;color:white}
 .cycleFields button:disabled{opacity:.3}
-.cycleStrip{display:flex;gap:3px;height:5px;margin:24px 0 10px}
-.cycleStrip>*{background:#eee;border-radius:4px;min-width:4px}
+.cycleStrip{display:flex;gap:4px;height:5px;margin:24px 0 12px}
+.cycleStrip>*{background:#eee;border-radius:4px;min-width:4px;flex-basis:0}
 .cycleStrip i{background:#555}
-.cycleSummary{font-size:13px;color:#bbb;line-height:1.5;text-align:center;margin-bottom:22px;font-variant-numeric:tabular-nums}
+.cycleSummary{font-size:13px;color:#bbb;line-height:1.5;text-align:center;margin-bottom:24px;text-wrap:balance;font-variant-numeric:tabular-nums}
 .focusPlan .primary:disabled{opacity:.36}
 @media(max-width:899px){
  .focusPlan .planIntro h3{margin-bottom:6px}
  .focusPlan .planIntro p{margin:0 auto 12px}
- .cycleFields>div{min-height:51px}
+ .cycleFields>div{min-height:56px}
 }
 .track .breakSpan{position:absolute;top:-1px;height:3px;background:#777;border-radius:2px;box-shadow:0 0 0 2px black}
 .track .currentBreak{background:#eee;box-shadow:0 0 8px #ffffff80}
 .track:has(.breakSpan) i{z-index:1}
+
+@media(max-width:360px){
+ .cycleFields span{min-width:76px}
+ .sequencePage .makeSequence{padding-inline:12px}
+}
+@media(max-width:620px) and (max-height:635px){
+ .cycleStrip{margin:16px 0 10px}
+ .cycleSummary{margin-bottom:16px}
+ .cycleFields>div{min-height:51px}
+ .focusPlan .planIntro p{margin-bottom:8px;font-size:13px}
+}
+@media(prefers-reduced-motion:no-preference){
+ body:not(.reduce) .cycleStrip>*{transition:flex-grow .32s var(--enter)}
+ .sequencePath .glyph{transition:translate .28s var(--enter)}
+ .sequencePath .glyph:nth-child(3){transition-delay:30ms}
+ .sequencePath .glyph:nth-child(5){transition-delay:55ms}
+ .sequencePath .glyph:nth-child(7){transition-delay:75ms}
+ .sequenceGrid button:is(:hover,:focus-visible) .glyph{translate:0 -2px}
+ .sequenceRows .pickStep svg:last-child{transition:translate .24s var(--enter)}
+ .sequenceRows .pickStep:hover svg:last-child{translate:0 2px}
+}
