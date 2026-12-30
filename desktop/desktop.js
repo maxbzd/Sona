@@ -21,6 +21,13 @@
       const failure=tour.querySelector('.clipError')
       const pending=tour.querySelector('.clipLoading')
       let frame,request,source
+      const useVideoFrames=!!(clip.requestVideoFrameCallback&&clip.cancelVideoFrameCallback)
+      function stopFrames(){
+        if(frame==null)return
+        if(useVideoFrames)clip.cancelVideoFrameCallback(frame)
+        else cancelAnimationFrame(frame)
+        frame=null
+      }
       const seconds=n=>'0:'+String(Math.floor(n)).padStart(2,'0')
       function position(){
         const t=Math.min(clip.currentTime,+seek.max)
@@ -28,29 +35,33 @@
         seek.style.setProperty('--read',100*t/seek.max+'%')
         const text=seconds(t)+' / '+seconds(+seek.max)
         if(time.textContent!==text)time.textContent=text
-        seek.setAttribute('aria-valuetext',t.toFixed(1).replace('.',',')+' с')
+        const label=t.toFixed(1).replace('.',',')+' с'
+        if(seek.getAttribute('aria-valuetext')!==label)seek.setAttribute('aria-valuetext',label)
       }
       function sync(){
-        cancelAnimationFrame(frame)
+        stopFrames()
         const state=clip.ended?'repeat':clip.paused?'play':'pause'
         play.dataset.state=state
         play.setAttribute('aria-label',{repeat:'Повторить',play:'Смотреть',pause:'Пауза'}[state])
         const tick=()=>{
+          frame=null
           position()
-          if(!clip.paused&&tour.open)frame=requestAnimationFrame(tick)
+          if(!clip.paused&&tour.open&&!document.hidden)
+            frame=useVideoFrames?clip.requestVideoFrameCallback(tick):requestAnimationFrame(tick)
         }
         tick()
       }
       play.onclick=clip.onclick=()=>clip.paused?clip.play().catch(()=>{}):clip.pause()
-      for(const event of ['play','pause','ended','loadedmetadata'])clip.addEventListener(event,sync)
+      for(const event of ['play','pause','ended','loadedmetadata','seeked'])clip.addEventListener(event,sync)
       function failed(){
+        release()
         clip.hidden=bar.hidden=pending.hidden=true
         failure.hidden=false
       }
-      clip.onerror=()=>{if(tour.open&&source)failed()}
+      clip.onerror=()=>{if(tour.open&&source&&clip.error)failed()}
       function release(){
         request?.abort()
-        cancelAnimationFrame(frame)
+        stopFrames()
         clip.pause()
         if(source){
           clip.removeAttribute('src')
@@ -65,25 +76,30 @@
         release()
         request=new AbortController()
         const {signal}=request
+        if(tour.open)tour.querySelector('.closeTour').focus({preventScroll:true})
         pending.hidden=false
         clip.hidden=bar.hidden=failure.hidden=true
-        tour.showModal()
+        if(!tour.open)tour.showModal()
+        const timeout=setTimeout(()=>{if(!signal.aborted&&tour.open)failed()},20000)
         try{
           const response=await fetch(watch.href,{signal})
           if(!response.ok)throw Error()
           const movie=await response.blob()
           if(signal.aborted||!tour.open)return
           source=URL.createObjectURL(movie)
+          clip.preload='auto'
           clip.src=source
           pending.hidden=true
           clip.hidden=bar.hidden=false
           sync()
-          clip.play().catch(()=>{})
+          // A delayed download must not start playing in a background tab.
+          if(!document.hidden)clip.play().catch(()=>{})
         }catch{
           if(!signal.aborted&&tour.open)failed()
-        }
+        }finally{clearTimeout(timeout)}
       }
-      seek.oninput=()=>{clip.currentTime=+seek.value;position()}
+      tour.querySelector('.retryClip')?.addEventListener('click',openClip)
+      seek.oninput=()=>{clip.currentTime=+seek.value;sync()}
       watch.setAttribute('aria-haspopup','dialog')
       watch.addEventListener('click',event=>{
         if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey||event.button!==0)return
@@ -149,7 +165,7 @@
         quick:['Панель управления громкостью и воспроизведением',mac?
           'Нажмите значок Sona в строке меню, чтобы сменить режим или настроить громкость.':
           'Чтобы открыть меню, щёлкните правой кнопкой по значку Sona рядом с часами.'],
-        widget:['Закреплённый виджет с таймером и кнопкой паузы','Нажмите булавку в меню. Виджет можно перетаскивать за название режима. Двойной щелчок по названию откроет плеер.']
+        widget:['Закреплённый виджет с таймером и кнопкой паузы','Закрепите виджет булавкой в меню. Прокрутка над динамиком меняет громкость. Двойной щелчок по названию откроет плеер.']
       }
       current=view
       const [alt,description]=descriptions[view]
