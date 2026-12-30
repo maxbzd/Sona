@@ -59,7 +59,7 @@ const {sin,cos,PI,exp}=Math,tau=PI*2
 let width,height,cx,cy,r,dpr,px=0,py=0,tx=0,ty=0,last=0,frame=-1,f0=0,f1=0,f2=0
 const freq=new Uint8Array(1024)
 // Keep the drawing scale independent from the full-window gesture surface.
-let covered=false,bandTop=0,bandSize=0
+let covered=false,bandTop=0,bandSize=0,focusGrid=null
 const bounds=$('#stageBounds')||space
 let lastNoise=null
 let immersion=0,frostLimit=0,expansion=0
@@ -77,6 +77,7 @@ function sceneScale(i){
  return 1+Math.min(gain,cap)*expansion
 }
 function size(){
+ focusGrid=null
  bandSize=0
  width=innerWidth;height=innerHeight
  const b=bounds.getBoundingClientRect()
@@ -105,6 +106,7 @@ function requestPaint(){
 }
 function invalidateSize(){resizePending=true;requestPaint()}
 addEventListener('resize',invalidateSize)
+canvas.addEventListener('contextrestored',invalidateSize)
 size();new ResizeObserver(invalidateSize).observe(bounds)
 space.onpointermove=e=>{tx=(e.clientX-cx)/width;ty=(e.clientY-cy)/height}
 space.onpointerleave=()=>{tx=ty=0}
@@ -260,15 +262,22 @@ function render(now,mirror=false){
  const mid=(height*.5-cy)*immersion*immersion*(3-2*immersion)
  const span=id===1?1.84:id===2?1.27:id===33?1.21:0
  const narrow=span&&canvas.width>=1800&&!covered&&!weave.active&&weights.every((w,i)=>i===id||w<.001)
- pen.fillStyle='#000'
- if(narrow&&bandSize)pen.fillRect(-cx-1,bandTop,width+2,bandSize)
- else pen.fillRect(-cx-1,-cy-1,width+2,height+2)
+ // Focus owns its background only when it is the sole, fully visible layer.
+ // Transitions, the blurred backdrop and a second surface need a full paint.
+ const soloFocus=id===0&&r>0&&window.sonaStage&&!covered&&!weave.active&&!window.sonaStage.mini.opened&&
+  entrance===2&&weights[0]===1&&weights.every((w,i)=>!i||w<.001)
+ if(!soloFocus){
+  if(focusGrid)focusGrid.retained=false
+  pen.fillStyle='#000'
+  if(narrow&&bandSize)pen.fillRect(-cx-1,bandTop,width+2,bandSize)
+  else pen.fillRect(-cx-1,-cy-1,width+2,height+2)
+ }
  bandSize=narrow?2*(r*span*sceneScale(id)+24):0
  bandTop=mid+py*r*.08-bandSize/2
  if(r<=0)return
  const paired=window.sonaStage?.mini.attach(mid)
  try{
-  paintScene(id,mid,dt,active)
+  paintScene(id,mid,dt,active,soloFocus)
  }finally{
   if(paired)pen.detach()
  }
@@ -282,7 +291,7 @@ function render(now,mirror=false){
  }
  window.sonaStage?.draw(now)
 }
-function paintScene(id,mid,dt,active){
+function paintScene(id,mid,dt,active,soloFocus){
  pen.save()
  pen.translate(0,mid)
  // The visual outro follows the six-second audio fade, including after a resize.
@@ -333,7 +342,8 @@ function paintScene(id,mid,dt,active){
   else if(step)clocks[i]+=step*(locked||i===12?1:1+.09*f1+.16*accent)
   if(i===id&&dt)velocity[i]=Math.min(1.4,Math.max(0,(clocks[i]-previous)/dt))
   if(i===0&&i===id&&!active)focusTime+=step
-  if(locked)draw(clocks[i]+drift[i],step)
+  if(i===0)draw(clocks[i],soloFocus)
+  else if(locked)draw(clocks[i]+drift[i],step)
   else draw(clocks[i])
   pen.restore()
  })
@@ -411,11 +421,11 @@ function advanceFocus(dt,active){
 // separate arrival times so that the incoming marks stretch in flight.
 // Gradients are specified in the grid's local coordinates. The grid is
 // often stationary for hours, even while its foreground score is playing.
-let focusGrid
-function instrument(){
+function instrument(_,soloFocus=false){
  const cycle=Math.floor(focusTime/15)
  const t=focusTime%15
  const c=Math.min(.65,width/(5.2*r))
+ const reach=2.32*c,rise=1.56*c
  weave.trace(0,8,(i,u)=>[(u+i%2-1)*width*.395/r,(Math.floor(i/2)-1.5)*c])
  const clamp=x=>Math.min(1,Math.max(0,x))
  const ease=x=>{x=clamp(x);return x*x*(3-2*x)}
@@ -452,6 +462,22 @@ function instrument(){
   if(!focusGrid||left!==focusGrid.left||top!==focusGrid.top||W!==focusGrid.W||H!==focusGrid.H||bottom!==focusGrid.bottom){
    focusGrid={left,top,W,H,bottom,columns:fade(0,H,down),rows:fade(W,0,across)}
   }
+  if(soloFocus===true){
+   // The same grid key covers pointer drift, zoom and the bottom fade.
+   // Retain only pixels outside the motion clip. Use whole device pixels
+   // with a two-pixel bleed so anti-aliased edges cannot build up.
+   pen.resetTransform()
+   if(focusGrid.retained){
+    const dx=reach*m.a+2,dy=rise*m.d+2
+    const x=Math.floor(m.e-dx),y=Math.floor(m.f-dy)
+    pen.beginPath()
+    pen.rect(x,y,Math.ceil(m.e+dx)-x,Math.ceil(m.f+dy)-y)
+    pen.clip()
+   }
+   pen.clearRect(0,0,canvas.width,canvas.height)
+   pen.setTransform(m)
+   focusGrid.retained=true
+  }
   pen.save()
   const strength=(.22+.035*reveal)*opacity*ease(entering/.65)
   pen.lineWidth=1.1*dpr/m.a
@@ -479,7 +505,7 @@ function instrument(){
   }
   pen.restore()
  }
- pen.beginPath();pen.rect(-2.32*c,-1.56*c,4.64*c,3.12*c);pen.clip()
+ pen.beginPath();pen.rect(-reach,-rise,2*reach,2*rise);pen.clip()
  if(!window.sonaStage)for(let i=-1.5;i<=1.5;i++){
   const a=ease((entering-.085*(i+1.5))/.54)
   line(i*c,-1.56*c,i*c,(-1.56+3.12*a)*c,.2*a)

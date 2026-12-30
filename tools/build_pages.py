@@ -135,6 +135,6 @@ if __name__ == '__main__':
         document = at_root(player_document())
         target.parent.mkdir(exist_ok=True, parents=True)
         target.write_bytes(gzip.compress(document, mtime=0) if target.suffix == '.gz' else document)
-        print(f'Desktop entry: {target.stat().st_size:,} bytes')
+        print(f'Desktop entry: {target.stat().st_size:,} bytes, HTML SHA-256 {hashlib.sha256(document).hexdigest()}')
     else:
         build(target)

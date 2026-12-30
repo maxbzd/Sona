@@ -9,7 +9,10 @@ studio = web / 'studio'
 
 
 def data_url(path, mime):
-    return f'data:{mime};base64,' + b64encode(path.read_bytes()).decode()
+    # A Windows checkout can use CRLF. Keep the inline icon byte-identical
+    # in WebView2, WKWebView and the published player.
+    body = path.read_text(encoding='utf-8').encode('utf-8') if path.suffix == '.svg' else path.read_bytes()
+    return f'data:{mime};base64,' + b64encode(body).decode()
 
 
 def inline(match):

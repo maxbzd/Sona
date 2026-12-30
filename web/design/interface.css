@@ -287,16 +287,16 @@ dialog.timerMode:not(#collection) .head{position:relative;justify-content:center
 }
 .timerMode .timeInput input:focus{box-shadow:0 1px #777}
 .scale{
- --step:2cqw;position:relative;container-type:inline-size;width:100%;height:96px;isolation:isolate;overflow:hidden;
- mask-image:linear-gradient(90deg,transparent 1%,#000 31% 69%,transparent 99%);
+ position:relative;container-type:inline-size;width:100%;height:96px;isolation:isolate;overflow:hidden;
+ mask:linear-gradient(90deg,transparent 1%,#000 31% 69%,transparent 99%) center / 100% 100% no-repeat;
  cursor:grab;touch-action:none;user-select:none;outline-offset:-3px
 }
-@container (width < 400px){.scale .ticks{--step:3.125cqw}}
+@container (width < 400px){.scale .ticks{--divisions:32}}
 .scale:active{cursor:grabbing}
 .scale:before,.scale:after{content:"";position:absolute;left:50%;translate:-50% 0;background:white;z-index:1;pointer-events:none}
 .scale:before{height:52px;width:2px;top:9px;box-shadow:0 0 13px 1px #fff6}
 .scale:after{width:7px;height:7px;top:5px;border-radius:50%;box-shadow:0 0 15px #fff}
-.ticks{position:absolute;left:50%;top:35px;transform:translateX(calc(-1 * var(--selected) * var(--step)));transition:transform .36s cubic-bezier(.19,.8,.25,1);pointer-events:none}
+.ticks{--divisions:50;--step:calc(100cqw / var(--divisions));position:absolute;left:50%;top:35px;transform:translateX(calc(-1 * var(--selected) * var(--step)));transition:transform .36s cubic-bezier(.19,.8,.25,1);pointer-events:none}
 .scale.dragging .ticks{transition:none}
 .ticks i{position:absolute;left:calc(var(--minute) * var(--step));width:1px;height:15px;background:#888;translate:-50% -50%}
 .ticks i.major{height:28px;background:#ccc}
@@ -308,7 +308,9 @@ dialog.timerMode:not(#collection) .head{position:relative;justify-content:center
 .timerMode #content .primary{margin:0;width:min(242px,86%);font-size:15px;letter-spacing:-.02em}
 .timerMode #content .clearTimer{margin-top:10px;font-size:14px;justify-content:center;gap:10px;color:#ccc}
 .timerMode #timerLeft{color:#aaa;font-variant-numeric:tabular-nums}
-@keyframes tuneIn{from{transform:scaleX(.63);opacity:0}}
+/* Reveal the tape without changing the distance between minutes under the pointer. */
+body:not(.reduce) dialog.timerMode[open]:not(#collection){animation-name:sheetIn}
+@keyframes tuneIn{from{mask-size:63% 100%;opacity:0}}
 body:not(.reduce) .timerMode[open] .scale{animation:tuneIn .48s cubic-bezier(.2,.7,.2,1)}
 .reduce .ticks{transition:none}
 @media(max-height:540px){

@@ -494,8 +494,6 @@ const room=(()=>{
   const minus=$('.digits button'),plus=$('.digits button:last-child'),apply=$('#content .primary')
   const clamp=n=>Math.min(240,Math.max(1,n))
   let value,gesture,prior
-  // A fixed needle and a moving tape. The same spacing drives click and drag.
-  const step=()=>scale.clientWidth/(scale.clientWidth<400?32:50)
   for(let m=1;m<=240;m++){
    const tick=document.createElement('i')
    tick.style.setProperty('--minute',m)
@@ -526,19 +524,21 @@ const room=(()=>{
   input.oninput=()=>set(+input.value,true)
   input.onblur=()=>set(input.validity.valid?value:prior)
   scale.onpointerdown=e=>{
-   if(e.button!==0||!e.isPrimary)return
+   if(gesture||e.button!==0||!e.isPrimary)return
+   // A slow paint can leave the moving tape several minutes behind the
+   // number. Use the selected minutes and the same spacing CSS draws.
+   const box=scale.getBoundingClientRect()
+   const spacing=box.width/Number(getComputedStyle(ticks).getPropertyValue('--divisions'))
+   if(!Number.isFinite(spacing)||spacing<=0)return
    scale.setPointerCapture(e.pointerId)
-   // Grab the visible ruler even if a preset is still easing into place.
-   const spacing=step()
-   const start=-new DOMMatrixReadOnly(getComputedStyle(ticks).transform).m41/spacing
-   gesture={x:e.clientX,start,spacing:spacing*scale.getBoundingClientRect().width/scale.clientWidth,id:e.pointerId,drag:false}
+   gesture={x:e.clientX,start:input.validity.valid?value:prior,spacing,center:box.left+box.width/2,id:e.pointerId,drag:false}
   }
   function drag(x){
    const pos=clamp(gesture.start-(x-gesture.x)/gesture.spacing)
    if(Math.round(pos)!==value)set(pos)
    ticks.style.setProperty('--selected',pos)
   }
-  scale.onpointermove=e=>{
+  function move(e){
    if(gesture?.id!==e.pointerId)return
    if(!gesture.drag&&Math.abs(e.clientX-gesture.x)>3){
     gesture.drag=true
@@ -546,20 +546,19 @@ const room=(()=>{
    }
    if(gesture.drag)drag(e.clientX)
   }
-  function settle(){
-   if(!gesture)return
+  scale.onpointermove=move
+  function settle(e){
+   if(gesture?.id!==e.pointerId)return
    gesture=null
    scale.classList.remove('dragging')
    ticks.style.setProperty('--selected',value)
   }
   scale.onpointerup=e=>{
    if(gesture?.id!==e.pointerId)return
-   if(gesture.drag)drag(e.clientX)
-   else{
-    const box=scale.getBoundingClientRect()
-    set(value+((e.clientX-box.left)/box.width-.5)*scale.clientWidth/step())
-   }
-   settle()
+   // A fast flick may deliver the last movement only with pointerup.
+   move(e)
+   if(!gesture.drag)set(gesture.start+(e.clientX-gesture.center)/gesture.spacing)
+   settle(e)
   }
   scale.onpointercancel=scale.onlostpointercapture=settle
   let wheel=0

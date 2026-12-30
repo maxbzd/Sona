@@ -10,6 +10,13 @@ on:
       - 'web/lab/**'
       - 'web/desktop/**'
       - 'tests/downloads.py'
+      - 'tests/timer_ruler.py'
+      - 'tests/render_bounds.py'
+      - 'tools/pack-player.py'
+      - 'web/design/art.js'
+      - 'web/design/index.html'
+      - 'web/design/interface.css'
+      - 'web/design/room.js'
       - 'tests/lab.*'
       - 'web/studio/adaptive.mjs'
       - 'web/studio/owner.js'
@@ -60,6 +67,14 @@ jobs:
           python3 -m pip install playwright
           python3 tests/downloads.py
           python3 tests/lab.py
+      - name: Verify timer gestures and canvas repaints on the packaged player
+        run: |
+          python3 tools/serve_player.py --port 3070 &
+          server=$!
+          trap 'kill "$server"' EXIT
+          curl --retry-connrefused --retry 5 -fs -o /dev/null http://127.0.0.1:3070/design/start.html
+          python3 tests/timer_ruler.py http://127.0.0.1:3070/design/start.html
+          python3 tests/render_bounds.py http://127.0.0.1:3070/design/start.html
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -78,6 +93,7 @@ jobs:
             /tests/lab.py
             /tests/downloads.py
             /tests/pause_clock.py
+            /tests/timer_ruler.py
           persist-credentials: false
       - run: |
           mkdir -p web
@@ -85,6 +101,7 @@ jobs:
           SONA_TEST_URL=https://maxbzd.github.io/Sona python3 tests/downloads.py
           SONA_TEST_URL=https://maxbzd.github.io/Sona python3 tests/lab.py
           python3 tests/pause_clock.py https://maxbzd.github.io/Sona/
+          python3 tests/timer_ruler.py https://maxbzd.github.io/Sona/
       - uses: actions/upload-artifact@v4
         if: always()
         with:
