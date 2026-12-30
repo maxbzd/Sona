@@ -22,6 +22,8 @@ namespace Sona {
         // callback. A strip over a document must leave text focus in place.
         static void ClickStripButton(DeskStrip strip,Surface button) {
             CheckPointer(button);
+            if(strip.ContainsFocus || Form.ActiveForm==strip)
+                throw new Exception("Widget already had focus before press");
             var point=(IntPtr)(((button.Height/2)<<16)|(button.Width/2));
             const int mouseDown=0x201,mouseUp=0x202,activate=0x21,client=1;
             var response=SendMessage(button.Handle,activate,strip.Handle,(IntPtr)((mouseDown<<16)|client));
@@ -32,6 +34,7 @@ namespace Sona {
             SendMessage(button.Handle,mouseUp,IntPtr.Zero,point);
             if(strip.ContainsFocus || Form.ActiveForm==strip)
                 throw new Exception("Widget took input focus on mouse up");
+            if(!button.CanSelect)throw new Exception("Lost widget button accessibility");
         }
         // Only a clean, disposable CI profile. Capture the test window,
         // never the entire monitor. There is no capture code in a release.

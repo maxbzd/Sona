@@ -26,7 +26,7 @@ namespace Sona {
             readonly Player app;
             readonly Font face,info;
             readonly string file=Path.Combine(DataFolder,"widget.txt");
-            readonly Surface sound;
+            public readonly Surface sound;
             public readonly Surface release;
             public readonly Surface listen;
             string heading="",caption="";
@@ -64,7 +64,7 @@ namespace Sona {
                 using(var shape=Ink.Rounded(new RectangleF(0,0,Width,Height),P(24)))
                     Region=new Region(shape);
                 Surface Add(string icon,string label,int x,int d,Action action){
-                    var b=new Surface(icon,label,action){BackColor=BackColor,ScaleFactor=S,IconSize=18};
+                    var b=new Surface(icon,label,action){BackColor=BackColor,ScaleFactor=S,IconSize=18,KeepPointerFocus=true};
                     b.SetBounds(P(x),(Height-P(d))/2,P(d),P(d));
                     Controls.Add(b);
                     return b;

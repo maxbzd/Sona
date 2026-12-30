@@ -12,7 +12,7 @@ namespace Sona {
             get=>glyph;
             set { if(glyph!=value){glyph=value;Invalidate();} }
         }
-        public bool Primary, MaxTarget;
+        public bool Primary, MaxTarget, KeepPointerFocus;
         public float IconSize=20;
         public float ScaleFactor=1;
         public Action<Graphics, float> DrawContent;
@@ -45,6 +45,15 @@ namespace Sona {
         protected override void WndProc(ref Message m) {
             // Let the top-level HWND advertise the native maximise hit target.
             if(MaxTarget && m.Msg==0x84){m.Result=(IntPtr)(-1);return;}
+            // WM_MOUSEACTIVATE on the strip protects only the window.
+            // WinForms also focuses each selectable button on mouse down.
+            // Suppress that one request, keeping keyboard and UIA intact.
+            if(KeepPointerFocus && (m.Msg==0x201 || m.Msg==0x203) && GetStyle(ControlStyles.Selectable)){
+                SetStyle(ControlStyles.Selectable,false);
+                try { base.WndProc(ref m); }
+                finally { SetStyle(ControlStyles.Selectable,true); }
+                return;
+            }
             base.WndProc(ref m);
         }
         void Transition() {
