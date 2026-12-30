@@ -79,6 +79,7 @@ namespace Sona {
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Выйти",null,(_,e)=>{exiting=true;Close();});
             tray = new NotifyIcon { Icon=Icon, Text="Sona", ContextMenuStrip=BuildFlyout(), Visible=true };
+            tray.BalloonTipClicked+=(_,e)=>Reveal();
             tray.MouseClick+=(_,e)=>{
                 if(e.Button==MouseButtons.Left)Reveal();
                 if(e.Button==MouseButtons.Middle)play.PerformClick();
@@ -267,13 +268,16 @@ namespace Sona {
             }
         }
         protected override void OnFormClosing(FormClosingEventArgs e) {
+            bool toTray=!exiting && e.CloseReason==CloseReason.UserClosing;
+            bool explain=toTray && !tip;
+            if(explain)tip=true;
             SaveLayout();
-            if(!exiting && e.CloseReason==CloseReason.UserClosing){
+            if(toTray){
                 e.Cancel=true;
                 // Let WebView2 see the control hide while its parent is still visible.
                 browser.Hide();
                 Hide();
-                if(!tip){tip=true;tray.ShowBalloonTip(3000,"Sona","Плеер в трее. Чтобы закрыть его, выберите «Выйти».",ToolTipIcon.Info);}
+                if(explain)tray.ShowBalloonTip(3000,"Sona","Нажмите, чтобы вернуть плеер. Для выхода выберите «Выйти» в меню значка рядом с часами.",ToolTipIcon.Info);
             }
             base.OnFormClosing(e);
         }

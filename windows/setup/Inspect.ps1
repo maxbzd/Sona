@@ -50,6 +50,42 @@ function Save-View($panel,$name) {
     $bitmap.Save("$photos/$name.png",[Drawing.Imaging.ImageFormat]::Png)
   } finally { $graphics.Dispose(); $bitmap.Dispose() }
 }
+# The title can update before the native cover and page fade are finished.
+# Sample the actual play disc inside the test app, with no playback or clicks.
+function Wait-Transport($instance,$watch,$name) {
+  $deadline=$watch.ElapsedMilliseconds+16000
+  $bitmap=[Drawing.Bitmap]::new(144,156)
+  $graphics=[Drawing.Graphics]::FromImage($bitmap)
+  try {
+    while ($watch.ElapsedMilliseconds -lt $deadline) {
+      $instance.Refresh()
+      if ($instance.HasExited) { throw "$name exited before showing the player" }
+      $w=$instance.MainWindowHandle
+      if ($w -and [SonaWizard]::IsWindowVisible($w) -and $instance.MainWindowTitle -like 'Sona · *') {
+        $r=[SonaWizard]::Bounds($w)
+        if ($r[2]-$r[0] -ge 300 -and $r[3]-$r[1] -ge 200) {
+          $graphics.CopyFromScreen([int](($r[0]+$r[2])/2)-72,$r[3]-166,0,0,$bitmap.Size)
+          $rows=0
+          for ($y=12; $y -lt 142; $y+=5) {
+            $hits=0
+            for ($x=32; $x -lt 112; $x+=3) {
+              $pixel=$bitmap.GetPixel($x,$y)
+              if ($pixel.R -gt 190 -and $pixel.G -gt 190 -and $pixel.B -gt 190) { $hits++ }
+            }
+            if ($hits -ge 10) { $rows++ }
+            if ($rows -ge 3) {
+              $elapsed=$watch.ElapsedMilliseconds
+              $bitmap.Save("$photos/$name.png",[Drawing.Imaging.ImageFormat]::Png)
+              return $elapsed
+            }
+          }
+        }
+      }
+      Start-Sleep -Milliseconds 45
+    }
+    throw "$name did not reveal the play control"
+  } finally { $graphics.Dispose(); $bitmap.Dispose() }
+}
 function Press-Button($panel,$id) {
   $button=[SonaWizard]::GetDlgItem($panel,$id)
   if (![SonaWizard]::IsWindowVisible($button) -or ![SonaWizard]::PostMessage($button,245,0,0)) {
@@ -141,7 +177,22 @@ while ($timer.Elapsed.TotalSeconds -lt 36) {
   Start-Sleep -Milliseconds 36
 }
 if (!$player -or $player.MainWindowTitle -notlike 'Sona · *') { throw 'Open did not reach the installed player' }
-Write-Output "::notice::Cold open on fresh system. Window by $firstWindow ms, first ink by $firstInk ms, title by $($timer.ElapsedMilliseconds) ms. Captured $frames poses."
+$titleTime=$timer.ElapsedMilliseconds
+$visibleTime=Wait-Transport $player $timer 'cold-transport'
+Write-Output "::notice::Cold open on fresh system. Window by $firstWindow ms, first ink by $firstInk ms, title by $titleTime ms, Play visible by $visibleTime ms. Captured $frames poses."
+# Closing the window and starting the app again must bring the hidden player
+# back instead of creating a second profile or leaving an orphan process.
+$handle=$player.MainWindowHandle
+if (!$player.CloseMainWindow()) { throw 'Could not close to the tray' }
+for ($i=0; $i -lt 60 -and [SonaWizard]::IsWindowVisible($handle); $i++) { Start-Sleep -Milliseconds 80 }
+if ($player.HasExited -or [SonaWizard]::IsWindowVisible($handle)) { throw 'Close did not hide to the tray' }
+$layout=Get-Content "$env:LOCALAPPDATA/Sona/window.txt"
+if ($layout.Count -ne 5 -or $layout[4] -ne '1') { throw 'Missing tray onboarding preference' }
+$restoreWatch=[Diagnostics.Stopwatch]::StartNew()
+$duplicate=Start-Process -PassThru -FilePath $exe
+if (!$duplicate.WaitForExit(12000) -or $duplicate.ExitCode -ne 0) { throw 'Second instance stayed open' }
+$restored=Wait-Transport $player $restoreWatch 'restored-transport'
+Write-Output "::notice::Starting Sona again restored the same player by $restored ms."
 $again=Start-Process -PassThru -FilePath "$pwd/dist/SonaSetup.exe" -ArgumentList '/LANG=ru','/NORESTART'
 $p=Wait-Panel 'Sona уже открыта'
 Start-Sleep -Milliseconds 230
@@ -157,6 +208,15 @@ Press-Button $p 301
 $p=Wait-Panel 'Обновить Sona'
 Press-Button $p 303
 if (!$again.WaitForExit(12000)) { throw 'Could not leave update' }
+# Reopen the installed executable with the existing profile after an
+# interrupted process. This is a new launch, distinct from the tray restore.
+$nextWatch=[Diagnostics.Stopwatch]::StartNew()
+$nextPlayer=Start-Process -PassThru -FilePath $exe
+$reopened=Wait-Transport $nextPlayer $nextWatch 'reopened-transport'
+Write-Output "::notice::Existing profile after interrupted process. Play visible by $reopened ms."
+if ($nextPlayer.HasExited -or $nextPlayer.Path -ne $exe) { throw 'Unexpected player during relaunch' }
+$nextPlayer.Kill($true)
+if (!$nextPlayer.WaitForExit(12000)) { throw 'Reopened player did not stop' }
 $app=Start-Process -PassThru -FilePath "$place/unins000.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART'
 if (!$app.WaitForExit(35000) -or $app.ExitCode -ne 0) { throw 'Uninstall failed' }
 Start-Sleep -Seconds 2

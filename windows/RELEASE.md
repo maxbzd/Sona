@@ -1,6 +1,12 @@
+## Что изменилось
+
+- В «Фокусе» неподвижная часть сетки сохраняется между кадрами. На больших экранах это сокращает работу по перерисовке.
+- При быстрой настройке таймера шкала больше не теряет минуту между нажатиями и перетаскиваниями.
+- В Windows подсказка о сворачивании в трей появляется один раз. Нажмите на неё, чтобы снова открыть плеер.
+
 ## Windows 10 и 11 · x64
 
-[Скачать установщик](https://github.com/maxbzd/Sona/releases/download/windows-v1.2.0/SonaSetup.exe) · [ZIP для запуска без установки](https://github.com/maxbzd/Sona/releases/download/windows-v1.2.0/Sona-Portable-x64.zip)
+[Скачать установщик](https://github.com/maxbzd/Sona/releases/download/windows-v1.2.1/SonaSetup.exe) · [ZIP для запуска без установки](https://github.com/maxbzd/Sona/releases/download/windows-v1.2.1/Sona-Portable-x64.zip)
 
 В установщике выберите, нужен ли ярлык на рабочем столе. В меню «Пуск» Sona появится автоматически. Для обновления завершите работающую Sona через значок рядом с часами. Права администратора не требуются. Если выбрали ZIP, распакуйте всю папку и запустите Sona.exe.
 
@@ -10,7 +16,7 @@
 
 ## macOS 13 и новее · Apple Silicon и Intel
 
-[Скачать образ для Mac](https://github.com/maxbzd/Sona/releases/download/windows-v1.2.0/Sona-macOS.dmg)
+[Скачать образ для Mac](https://github.com/maxbzd/Sona/releases/download/windows-v1.2.1/Sona-macOS.dmg)
 
 Перетащите Sona в «Программы» и извлеките образ. Нажмите значок Sona в строке меню для управления звуком, булавку для закрепления виджета. При закрытии окна звук продолжит играть. Полностью выйти можно из меню Sona.
 

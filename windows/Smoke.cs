@@ -128,6 +128,9 @@ namespace Sona {
                 SetMini(true);
                 Close();
                 await Until(()=>!Visible,"hide to tray");
+                var layout=System.IO.File.ReadAllLines(LayoutFile);
+                if(!tip || layout.Length!=5 || layout[4]!="1")
+                    throw new Exception("Tray explanation not remembered");
                 await Task.Delay(8600);
                 if(browser.CoreWebView2.IsSuspended)throw new Exception("Suspended during playback");
                 await Verify("document.hidden");

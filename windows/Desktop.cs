@@ -32,7 +32,7 @@ namespace Sona {
             try {
                 if(!File.Exists(LayoutFile))return;
                 var data=File.ReadAllLines(LayoutFile);
-                if(data.Length!=4)return;
+                if(data.Length!=4 && data.Length!=5)return;
                 var converter=new RectangleConverter();
                 var main=(Rectangle)converter.ConvertFromInvariantString(data[0]);
                 var small=(Rectangle)converter.ConvertFromInvariantString(data[1]);
@@ -41,6 +41,7 @@ namespace Sona {
                 Bounds=Fit(main);
                 compactBounds=small;
                 pinned=data[2]!="0";
+                tip=data.Length==5 && data[4]=="1";
                 if(data[3]=="1")WindowState=lastState=FormWindowState.Maximized;
             } catch(Exception) { /* A damaged preference must not prevent launch. */ }
         }
@@ -51,7 +52,7 @@ namespace Sona {
                 var state=mini?was:full?beforeFull:lastState;
                 if(mini)compactBounds=WindowState==FormWindowState.Normal?Bounds:RestoreBounds;
                 var data=new[]{converter.ConvertToInvariantString(main),converter.ConvertToInvariantString(compactBounds),
-                    pinned?"1":"0",state==FormWindowState.Maximized?"1":"0"};
+                    pinned?"1":"0",state==FormWindowState.Maximized?"1":"0",tip?"1":"0"};
                 Directory.CreateDirectory(DataFolder);
                 File.WriteAllLines(LayoutFile,data);
             } catch(IOException) {} catch(UnauthorizedAccessException) {}
