@@ -122,6 +122,37 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(Silent, directory=ROOT / 'web
                 page.keyboard.press('Escape')
             page.wait_for_function("!document.querySelector('video').hasAttribute('src') && document.activeElement.matches('.watch')")
         assert clips
+        # On a failed download no closed video must keep playing. Keep
+        # the close button fixed on the same pixel through error and retry.
+        page.set_viewport_size(dict(width=390,height=844))
+        page.route('**/installer.mp4', lambda r: r.fulfill(status=503, body=''), times=1)
+        page.click('.watch')
+        page.wait_for_selector('.retryClip:visible')
+        page.locator('.tour').evaluate('d=>d.getAnimations().forEach(a=>a.finish())')
+        target=page.locator('.closeTour').bounding_box()
+        page.evaluate("""()=>{
+          Object.defineProperty(document,'hidden',{value:true, configurable:true})
+          document.dispatchEvent(new Event('visibilitychange'))
+        }""")
+        page.click('.retryClip')
+        page.wait_for_function("document.querySelector('video').readyState>=2")
+        assert page.locator('video').evaluate("v=>v.paused && v.currentTime===0")
+        after=page.locator('.closeTour').bounding_box()
+        assert max(abs(after[x]-target[x]) for x in ('x','y'))<1, (target,after)
+        page.evaluate("""()=>{
+          delete document.hidden
+          document.dispatchEvent(new Event('visibilitychange'))
+        }""")
+        page.click('.playClip')
+        page.wait_for_function("document.querySelector('video').currentTime>.1")
+        page.locator('.filmBar input').fill('5')
+        page.wait_for_selector('.playClip[data-state=repeat]')
+        page.locator('.filmBar input').fill('2')
+        page.wait_for_selector('.playClip[data-state=play]')
+        assert page.locator('.playClip').get_attribute('aria-label') == 'Смотреть'
+        page.keyboard.press('Escape')
+        page.wait_for_function("!document.querySelector('video').hasAttribute('src')")
+        print('Installer retry, stable close target, hidden-tab load and seek from end passed')
         print('Installer video, click-only loading, seek, replay, close, focus return and landscape passed')
     assert not errors, errors
     plain = browser.new_page(java_script_enabled=False)
