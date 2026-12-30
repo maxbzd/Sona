@@ -10,9 +10,11 @@ namespace Sona {
     sealed class LevelControl : Control {
         readonly Action<int> change;
         readonly float scale;
+        readonly Feedback feedback;
         int value, wheel;
         bool dragging, hot;
         public LevelControl(float s,Action<int> apply) {
+            feedback=new Feedback(this);
             change=apply;
             scale=s;
             SetStyle(ControlStyles.UserPaint|ControlStyles.DoubleBuffer|ControlStyles.Selectable|
@@ -43,6 +45,7 @@ namespace Sona {
             if(e.Button!=MouseButtons.Left)return;
             Focus();
             Capture=dragging=true;
+            feedback.Set(hot,true);
             Apply(At(e.X));
             Invalidate();
         }
@@ -54,12 +57,13 @@ namespace Sona {
             if(dragging && e.Button==MouseButtons.Left){
                 Apply(At(e.X));
                 dragging=Capture=false;
+                feedback.Set(hot,false);
                 Invalidate();
             }
             base.OnMouseUp(e);
         }
         protected override void OnMouseCaptureChanged(EventArgs e) {
-            if(!Capture){dragging=false;Invalidate();}
+            if(!Capture){dragging=false;feedback.Set(hot,false);Invalidate();}
             base.OnMouseCaptureChanged(e);
         }
         protected override void OnMouseWheel(MouseEventArgs e) {
@@ -83,24 +87,28 @@ namespace Sona {
             }
             e.Handled=true;
         }
-        protected override void OnMouseEnter(EventArgs e){base.OnMouseEnter(e);hot=true;Invalidate();}
-        protected override void OnMouseLeave(EventArgs e){base.OnMouseLeave(e);hot=false;Invalidate();}
+        protected override void OnMouseEnter(EventArgs e){base.OnMouseEnter(e);hot=true;feedback.Set(true,dragging);}
+        protected override void OnMouseLeave(EventArgs e){base.OnMouseLeave(e);hot=false;wheel=0;feedback.Set(false,dragging);}
         protected override void OnGotFocus(EventArgs e){base.OnGotFocus(e);Invalidate();}
         protected override void OnLostFocus(EventArgs e){base.OnLostFocus(e);Invalidate();}
         protected override void OnVisibleChanged(EventArgs e) {
-            if(!Visible){hot=dragging=false;wheel=0;}
+            if(!Visible){hot=dragging=false;wheel=0;feedback?.Set(false,false,animate:false);}
             base.OnVisibleChanged(e);
         }
         protected override void OnPaint(PaintEventArgs e){
             var g=e.Graphics;
             g.SmoothingMode=SmoothingMode.AntiAlias;
             float inset=9*scale,y=Height*.5f,w=Width-inset*2,x=inset+w*value/100;
-            float radius=scale*(dragging?7:hot?6:5);
-            var solid=Ink.Grey(!Enabled?95:hot||dragging?255:224);
+            float radius=scale*(5+feedback.Hover*1.4f+feedback.Pressure);
+            var solid=Ink.Grey(!Enabled?95:224+(int)(31*feedback.Light));
             Ink.Fill(g,Ink.Grey(72),new RectangleF(inset,y-1.5f*scale,w,3*scale),1.5f*scale);
             if(x>inset)Ink.Fill(g,solid,new RectangleF(inset,y-1.5f*scale,x-inset,3*scale),1.5f*scale);
             using(var brush=new SolidBrush(solid))g.FillEllipse(brush,x-radius,y-radius,radius*2,radius*2);
             if(Focused && ShowFocusCues)ControlPaint.DrawFocusRectangle(g,ClientRectangle,Color.White,BackColor);
+        }
+        protected override void Dispose(bool disposing) {
+            if(disposing)feedback?.Dispose();
+            base.Dispose(disposing);
         }
         protected override AccessibleObject CreateAccessibilityInstance()=>new Range(this);
         sealed class Range : ControlAccessibleObject {

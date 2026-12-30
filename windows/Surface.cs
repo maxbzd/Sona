@@ -1,5 +1,4 @@
 using System;
-using System.Diagnostics;
 using System.Drawing;
 using System.Windows.Forms;
 
@@ -10,17 +9,22 @@ namespace Sona {
         string glyph;
         public string Glyph {
             get=>glyph;
-            set { if(glyph!=value){glyph=value;Invalidate();} }
+            set {
+                if(glyph==value)return;
+                bool morph=(glyph=="play" && value=="pause")||(glyph=="pause" && value=="play");
+                glyph=value;
+                Transition(morph);
+                Invalidate();
+            }
         }
         public bool Primary, MaxTarget, KeepPointerFocus;
         public float IconSize=20;
         public float ScaleFactor=1;
         public Action<Graphics, float> DrawContent;
-        Timer timer;
+        readonly Feedback feedback;
         bool down,hot;
-        double level,from,target;
-        long start;
         public Surface(string icon,string label,Action handler) {
+            feedback=new Feedback(this);
             Glyph=icon;
             AccessibleName=label;
             FlatStyle=FlatStyle.Flat;
@@ -56,24 +60,8 @@ namespace Sona {
             }
             base.WndProc(ref m);
         }
-        void Transition() {
-            double next=!Enabled?0:down?1:hot?.78:0;
-            if(next==target)return;
-            from=level;target=next;start=Stopwatch.GetTimestamp();
-            if(IsDisposed||Disposing||!Visible||down||!Ink.Motion){
-                level=target;timer?.Stop();Invalidate();return;
-            }
-            if(timer==null){
-                timer=new Timer{Interval=16};
-                timer.Tick+=Step;
-            }
-            timer.Start();
-        }
-        void Step(object sender,EventArgs e) {
-            double t=Math.Min(1,(Stopwatch.GetTimestamp()-start)/(Stopwatch.Frequency*(target>from?.105:.155)));
-            level=target+(from-target)*(1-t)*(1-t);
-            if(t>=1)timer.Stop();
-            Invalidate();
+        void Transition(bool animate=true) {
+            feedback?.Set(Enabled&&hot,Enabled&&down,glyph=="pause",animate);
         }
         protected override void OnMouseEnter(EventArgs e){base.OnMouseEnter(e);Hover(true);}
         protected override void OnMouseLeave(EventArgs e){base.OnMouseLeave(e);Hover(false);}
@@ -81,7 +69,7 @@ namespace Sona {
         protected override void OnMouseUp(MouseEventArgs e){base.OnMouseUp(e);Press(false);}
         protected override void OnMouseCaptureChanged(EventArgs e) {base.OnMouseCaptureChanged(e);if(!Capture)Press(false);}
         protected override void OnVisibleChanged(EventArgs e){
-            if(!Visible){timer?.Stop();hot=down=false;level=target=0;}
+            if(!Visible){hot=down=false;Transition(false);}
             base.OnVisibleChanged(e);
         }
         protected override void OnEnabledChanged(EventArgs e){
@@ -94,20 +82,26 @@ namespace Sona {
             g.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
             float cx=ClientSize.Width*.5f, cy=ClientSize.Height*.5f;
             float s=ScaleFactor;
-            if(DrawContent!=null){DrawContent(g,(float)level);return;}
-            var diameter=Math.Min(Height-4*s,Width-4*s);
+            var level=feedback.Light;
+            if(DrawContent!=null){DrawContent(g,level);return;}
+            float inset=Primary?5:4;
+            float baseSize=Math.Min(Height,Width)-inset*s;
+            float diameter=baseSize*(1-.05f*feedback.Pressure)+(Primary?feedback.Hover*2*s:0);
             if(Primary||level>0){
-                var c=Primary?Ink.Grey(!Enabled?89:252-(int)(level*38)):Ink.Grey(Math.Min(255,BackColor.R+(int)(42*level)));
+                var c=Primary?Ink.Grey(!Enabled?89:255-(int)(level*12+feedback.Pressure*28)):Ink.Grey(Math.Min(255,BackColor.R+(int)(42*level)));
                 Ink.Fill(g,c,new RectangleF(cx-diameter/2,cy-diameter/2,diameter,diameter),diameter/2);
             }
-            Ink.Symbol(g,Glyph,cx,cy,IconSize*s,Primary?Color.Black:!Enabled?Ink.Grey(92):Ink.Grey((int)(205+50*level)));
+            var color=Primary?Color.Black:!Enabled?Ink.Grey(92):Ink.Grey((int)(205+50*level));
+            float size=IconSize*s*(1-.065f*feedback.Pressure);
+            if(Glyph=="play"||Glyph=="pause")Ink.Playback(g,cx,cy,size,color,feedback.Playback);
+            else Ink.Symbol(g,Glyph,cx,cy,size,color);
             if(Focused && ShowFocusCues) {
                 using(var p=new Pen(Color.White,1.25f*s))
                     g.DrawEllipse(p,cx-diameter/2-.5f*s,cy-diameter/2-.5f*s,diameter+s,diameter+s);
             }
         }
         protected override void Dispose(bool disposing) {
-            if(disposing)timer?.Dispose();
+            if(disposing)feedback?.Dispose();
             base.Dispose(disposing);
         }
     }

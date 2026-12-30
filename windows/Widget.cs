@@ -69,10 +69,10 @@ namespace Sona {
                 FormBorderStyle=FormBorderStyle.None;
                 StartPosition=FormStartPosition.Manual;
                 ShowInTaskbar=false;
-                BackColor=Ink.Grey(15);
+                BackColor=Color.Black;
                 face=Ink.Face(14*S,true);
                 info=Ink.Face(12*S);
-                ClientSize=app.Pixels(332,68);
+                ClientSize=app.Pixels(332,70);
                 var area=Screen.FromPoint(Cursor.Position).WorkingArea;
                 var point=new Point(area.Right-Width-P(18),area.Bottom-Height-P(18));
                 try {
@@ -87,13 +87,14 @@ namespace Sona {
                     Controls.Add(b);
                     return b;
                 }
-                listen=Add("play","Слушать",11,46,()=>app.play.PerformClick());
+                listen=Add("play","Слушать",8,55,()=>app.play.PerformClick());
+                listen.IconSize=19;
                 listen.Primary=true;
-                sound=Add("volume","Выключить звук",245,36,()=>app.mute.PerformClick());
+                sound=Add("volume","Выключить звук",241,40,()=>app.mute.PerformClick());
                 sound.MouseEnter+=(_,e)=>{showingLevel=true;Sync();};
                 sound.MouseLeave+=(_,e)=>{wheel=0;showingLevel=false;Sync();};
                 sound.MouseWheel+=ChangeLevel;
-                release=Add("pinned","Открепить виджет",282,38,app.RemoveWidget);
+                release=Add("pinned","Открепить виджет",282,40,app.RemoveWidget);
                 Sync();
             }
             public void Sync() {
@@ -115,17 +116,17 @@ namespace Sona {
                     caption=(app.remaining>=0?app.Digits()+"   ·   ":"")+"Громкость "+app.levelPercent+"%";
                 bar=app.remaining>=0?app.progress:-1;
                 AccessibleDescription=heading+". "+caption;
-                Invalidate(new Rectangle(P(59),P(4),P(184),Height-P(8)));
+                Invalidate(new Rectangle(P(65),P(4),P(174),Height-P(8)));
             }
             protected override void OnPaint(PaintEventArgs e){
                 base.OnPaint(e);
                 var g=e.Graphics;
                 g.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-                int x=P(68),w=P(169);
+                int x=P(72),w=P(161),y=bar<0?14:11;
                 var f=TextFormatFlags.EndEllipsis|TextFormatFlags.NoPadding|TextFormatFlags.NoPrefix|
                     TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine;
-                TextRenderer.DrawText(g,heading,face,new Rectangle(x,P(12),w,P(21)),Color.White,f);
-                TextRenderer.DrawText(g,caption,info,new Rectangle(x,P(32),w,P(19)),Ink.Grey(180),f);
+                TextRenderer.DrawText(g,heading,face,new Rectangle(x,P(y),w,P(21)),Color.White,f);
+                TextRenderer.DrawText(g,caption,info,new Rectangle(x,P(y+21),w,P(19)),Ink.Grey(180),f);
                 if(bar>=0) {
                     Ink.Fill(g,Ink.Grey(59),new RectangleF(x,P(55),w,P(2)),S);
                     if(bar>0)Ink.Fill(g,Ink.Grey(222),new RectangleF(x,P(55),Math.Max(1,w*bar/1000),P(2)),S);

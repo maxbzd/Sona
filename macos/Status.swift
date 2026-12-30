@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import QuartzCore
 
 // The web player is the only clock and audio graph. The status item mirrors
 // messages as they arrive; it never creates its own timer or music session.
@@ -82,22 +83,74 @@ final class Playback: ObservableObject {
     }
 }
 
+// Both halves follow the same path as the player, including when a
+// second tap reverses the animation. The outer button never changes size.
+private struct PlaybackMark: Shape {
+    var phase: CGFloat
+    var animatableData: CGFloat {
+        get { phase }
+        set { phase = newValue }
+    }
+    func path(in rect: CGRect) -> Path {
+        func point(_ x: CGFloat, _ y: CGFloat, _ u: CGFloat, _ v: CGFloat) -> CGPoint {
+            CGPoint(x: rect.minX + (x+(u-x)*phase)*rect.width,
+                    y: rect.minY + (y+(v-y)*phase)*rect.height)
+        }
+        var path = Path()
+        path.move(to: point(0.19,0.05,0.14,0.09))
+        path.addLine(to: point(0.58,0.26,0.39,0.09))
+        path.addLine(to: point(0.58,0.74,0.39,0.91))
+        path.addLine(to: point(0.19,0.95,0.14,0.91))
+        path.closeSubpath()
+        path.move(to: point(0.54,0.24,0.61,0.09))
+        path.addLine(to: point(0.99,0.49,0.86,0.09))
+        path.addLine(to: point(0.99,0.51,0.86,0.91))
+        path.addLine(to: point(0.54,0.76,0.61,0.91))
+        path.closeSubpath()
+        return path
+    }
+}
+
 private struct Tactile: ButtonStyle {
     @Environment(\.isEnabled) var enabled
     @Environment(\.accessibilityReduceMotion) var reduced
     @State private var over = false
     var primary = false
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .foregroundStyle(primary ? Color.black : .white.opacity(over ? 1 : 0.88))
-            .background(Capsule().fill(primary ? Color.white.opacity(configuration.isPressed ? 0.77 : 1) :
-                Color.white.opacity(configuration.isPressed ? 0.17 : over && enabled ? 0.09 : 0)))
-            .contentShape(Capsule())
-            .scaleEffect(configuration.isPressed && !reduced ? 0.96 : 1)
+        let hot = over && enabled
+        let pressed = configuration.isPressed && enabled
+        let ink = primary ? (pressed ? 0.84 : hot ? 0.96 : 1.0) : (pressed ? 0.17 : hot ? 0.11 : 0)
+        return configuration.label
+            .foregroundStyle(primary ? Color.black : .white.opacity(hot ? 1 : 0.86))
+            .background(Capsule().fill(Color.white.opacity(ink)))
+            .scaleEffect(reduced ? 1 : pressed ? 0.95 : primary && hot ? 1.025 : 1)
             .opacity(enabled ? 1 : 0.36)
+            .animation(reduced ? nil : .easeOut(duration: hot ? 0.14 : 0.19), value: over)
+            .animation(reduced ? nil : .easeOut(duration: pressed ? 0.08 : 0.17), value: pressed)
+            .contentShape(Rectangle())
             .onHover { over = $0 }
-            .animation(reduced ? nil : .easeOut(duration: 0.14), value: over)
-            .animation(reduced ? nil : .easeOut(duration: 0.11), value: configuration.isPressed)
+    }
+}
+
+// Animate a tick only in the tiny fill, never the continuously changing
+// clock or the panel layout. Resetting a session must reset the bar at once.
+private struct TimeLine: View {
+    @Environment(\.accessibilityReduceMotion) var reduced
+    let value: Double
+    @State private var shown: Double?
+    var body: some View {
+        GeometryReader { proxy in
+            Capsule().fill(.white.opacity(0.22)).overlay(alignment: .leading) {
+                Capsule().fill(.white.opacity(0.9))
+                    .frame(width: proxy.size.width * (shown ?? value))
+            }
+        }.frame(height: 2)
+        .onAppear { shown = value }
+        .onChange(of: value) { next in
+            let diff = next - (shown ?? next)
+            withAnimation(!reduced && diff > 0 && diff < 0.04 ? .easeOut(duration: 0.32) : nil) { shown = next }
+        }
+        .accessibilityHidden(true)
     }
 }
 
@@ -135,7 +188,7 @@ private final class VolumeTrack: NSSliderCell {
     }
     override func drawKnob(_ rect: NSRect) {
         let slider = controlView as? PanelLevel
-        let radius: CGFloat = (slider?.dragging == true || slider?.hover == true) && isEnabled ? 6 : 5
+        let radius: CGFloat = 5 + (isEnabled ? (slider?.emphasis ?? 0) : 0)
         let circle = NSRect(x:rect.midX-radius,y:rect.midY-radius,width:radius*2,height:radius*2)
         NSColor.white.withAlphaComponent(isEnabled ? 1 : 0.4).setFill()
         NSBezierPath(ovalIn:circle).fill()
@@ -145,7 +198,23 @@ private final class VolumeTrack: NSSliderCell {
 final class PanelLevel: NSSlider {
     var change: ((Int) -> Void)?
     private(set) var dragging = false
-    private(set) var hover = false
+    private var hover = false
+    @objc dynamic var emphasis: CGFloat = 0 {
+        didSet { needsDisplay = true }
+    }
+    override class func defaultAnimation(forKey key: NSAnimatablePropertyKey) -> Any? {
+        if key == #keyPath(PanelLevel.emphasis) { return CABasicAnimation() }
+        return super.defaultAnimation(forKey: key)
+    }
+    private func updateKnob() {
+        let next: CGFloat = dragging ? 2 : hover ? 1 : 0
+        guard Identity.motion, window?.isVisible == true else { emphasis = next; return }
+        NSAnimationContext.runAnimationGroup { group in
+            group.duration = dragging ? 0.08 : 0.15
+            group.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            animator().emphasis = next
+        }
+    }
     private var region: NSTrackingArea?
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override func updateTrackingAreas() {
@@ -155,11 +224,12 @@ final class PanelLevel: NSSlider {
         addTrackingArea(area)
         region = area
     }
-    override func mouseEntered(with event: NSEvent) { hover = true;needsDisplay = true }
-    override func mouseExited(with event: NSEvent) { hover = false;needsDisplay = true }
+    override func mouseEntered(with event: NSEvent) { hover = true; updateKnob() }
+    override func mouseExited(with event: NSEvent) { hover = false; updateKnob() }
     override func mouseDown(with event: NSEvent) {
         dragging = true
-        defer { dragging = false;needsDisplay = true }
+        updateKnob()
+        defer { dragging = false; updateKnob() }
         super.mouseDown(with:event)
     }
     @objc func applyLevel() {
@@ -213,13 +283,24 @@ private struct SpeakerRegion: NSViewRepresentable {
 
 struct IslandView: View {
     @ObservedObject var model: Playback
+    @Environment(\.accessibilityReduceMotion) var reduced
     @State private var overSpeaker = false
     let isWidget: Bool
     private func key(_ icon: String, _ description: String, _ action: String, primary: Bool = false, disabled: Bool = false) -> some View {
         Button(action: { model.command(action) }) {
-            Image(systemName: icon)
-                .font(.system(size: primary ? 19 : 16, weight: .regular))
-                .frame(width: primary ? 51 : 40, height: primary ? 51 : 40)
+            Group {
+                if primary && !model.completed {
+                    PlaybackMark(phase: model.playing ? 1 : 0).fill(Color.black)
+                        .frame(width: 19, height: 19)
+                        .animation(reduced ? nil : .timingCurve(0.22,0.72,0.28,1,duration:0.26), value: model.playing)
+                } else {
+                    Image(systemName: icon)
+                        .font(.system(size: primary ? 19 : 16, weight: .regular))
+                        .contentTransition(.opacity)
+                        .animation(reduced ? nil : .easeOut(duration:0.14), value: icon)
+                }
+            }
+            .frame(width: primary ? 50 : 40, height: primary ? 50 : 40)
         }
         .buttonStyle(Tactile(primary: primary))
         .accessibilityLabel(Text(description))
@@ -246,13 +327,11 @@ struct IslandView: View {
                     Text((model.clock.isEmpty ? "" : model.clock + "   ·   ") +
                          (overSpeaker && model.ready ? "Громкость \(model.volume)%" : model.shortStatus))
                         .font(.system(size:12)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.86)
-                        .foregroundStyle(.white.opacity(0.71))
+                        .foregroundStyle(.white.opacity(0.72))
+                        .contentTransition(.opacity)
+                        .animation(reduced ? nil : .easeOut(duration: 0.14), value: overSpeaker)
                     if model.remaining != nil {
-                        GeometryReader { proxy in
-                            Capsule().fill(.white.opacity(0.2)).overlay(alignment:.leading) {
-                                Capsule().fill(.white).frame(width:proxy.size.width * model.progress)
-                            }
-                        }.frame(height:2)
+                        TimeLine(value: model.progress).padding(.top, 3)
                     }
                 }.frame(maxWidth:.infinity,alignment:.leading)
                     .padding(.leading,8).padding(.trailing,4).overlay(MoveTarget { model.command("open") })
@@ -264,9 +343,9 @@ struct IslandView: View {
                     .accessibilityValue(Text("\(model.volume)%"))
                 key("pin.fill","Открепить виджет","hold")
             }.padding(.horizontal,10).frame(width:332,height:70)
-                .foregroundStyle(.white).background(Color(white:0.054))
+                .foregroundStyle(.white).background(Color.black)
                 .clipShape(RoundedRectangle(cornerRadius:24,style:.continuous))
-                .overlay(RoundedRectangle(cornerRadius:24,style:.continuous).strokeBorder(.white.opacity(0.15)))
+                .overlay(RoundedRectangle(cornerRadius:24,style:.continuous).strokeBorder(.white.opacity(0.21)))
                 .preferredColorScheme(.dark)
         } else { expanded }
     }
@@ -286,14 +365,9 @@ struct IslandView: View {
                     Spacer()
                     if model.remaining != nil { Text(model.clock).monospacedDigit() }
                 }.font(.system(size: 13))
-                GeometryReader { proxy in
-                    if model.remaining != nil {
-                        Capsule().fill(.white.opacity(0.19))
-                            .overlay(alignment: .leading) {
-                                Capsule().fill(.white).frame(width: proxy.size.width*model.progress)
-                            }
-                    }
-                }.frame(height: 2).padding(.top, 3)
+                Color.clear.frame(height: 2).overlay {
+                    if model.remaining != nil { TimeLine(value: model.progress) }
+                }.padding(.top, 3)
             }.padding(.horizontal, 22).frame(height: 67)
             HStack(spacing: 0) {
                 key("backward.end","Предыдущий режим","previousMode",disabled: model.editing || model.locked)
@@ -309,7 +383,7 @@ struct IslandView: View {
                 VolumeStrip(model:model)
                 key("clock",model.clock.isEmpty ? "Таймер" : "Осталось "+model.clock,"details",disabled: model.editing)
             }.padding(.horizontal, 12).frame(height: 44).disabled(!model.ready)
-            Divider().overlay(.white.opacity(0.13)).padding(.horizontal, 20)
+            Rectangle().fill(.white.opacity(0.18)).frame(height:1).padding(.horizontal, 22)
             HStack(spacing: 2) {
                 link(model.compact ? "Развернуть" : "Мини-плеер","pip","mini",disabled: !model.ready || model.full || model.editing)
                 Rectangle().fill(.white.opacity(0.13)).frame(width: 1, height: 18)
@@ -318,9 +392,9 @@ struct IslandView: View {
         }
         .frame(width: 326, height: 286)
         .foregroundStyle(.white)
-        .background(Color(white: 0.054))
+        .background(Color.black)
         .clipShape(RoundedRectangle(cornerRadius: 25, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 25, style: .continuous).strokeBorder(.white.opacity(0.15)))
+        .overlay(RoundedRectangle(cornerRadius: 25, style: .continuous).strokeBorder(.white.opacity(0.21)))
         .preferredColorScheme(.dark)
     }
 }
@@ -427,17 +501,33 @@ final class QuickPanel: NSPanel {
         let x = min(max(target.midX-size.width/2,safe.minX),safe.maxX-size.width)
         let y = min(target.minY-6,safe.maxY)-size.height
         setFrame(NSRect(origin:NSPoint(x:x,y:max(y,safe.minY)),size:size),display:true)
-        orderFrontRegardless()
-        if Identity.motion, let layer = contentView?.layer {
-            let slide = CABasicAnimation(keyPath: "transform.translation.y")
-            slide.fromValue = 9; slide.toValue = 0; slide.duration = 0.22
-            slide.timingFunction = CAMediaTimingFunction(name: .easeOut)
-            layer.add(slide, forKey: "slide")
+        reveal(from: target.midX - x)
+        watch(anchor)
+    }
+    // Grow from the menu-bar item, even when the panel has been clamped at
+    // a screen edge. The frame and all hit targets stay at their final size.
+    private func reveal(from x: CGFloat? = nil) {
+        if Identity.motion, !isVisible, let host = contentView, let layer = host.layer {
+            let inset: CGFloat = isWidget ? 0.025 : 0.055
+            let pivot = CGPoint(x: x ?? size.width/2, y: isWidget ? size.height/2 :
+                                (host.isFlipped ? 0 : size.height))
+            var initial = CATransform3DMakeScale(1-inset,1-inset,1)
+            initial.m41 = inset * (pivot.x - layer.anchorPoint.x * size.width)
+            initial.m42 = inset * (pivot.y - layer.anchorPoint.y * size.height)
+            let expand = CABasicAnimation(keyPath: "transform")
+            expand.fromValue = NSValue(caTransform3D: initial)
+            expand.toValue = NSValue(caTransform3D: CATransform3DIdentity)
+            expand.duration = isWidget ? 0.2 : 0.26
+            expand.timingFunction = CAMediaTimingFunction(controlPoints: 0.18,0.8,0.24,1)
             let fade = CABasicAnimation(keyPath: "opacity")
-            fade.fromValue = 0; fade.toValue = 1; fade.duration = 0.18
+            fade.fromValue = 0
+            fade.toValue = 1
+            fade.duration = isWidget ? 0.14 : 0.17
+            fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            layer.add(expand, forKey: "expand")
             layer.add(fade, forKey: "fade")
         }
-        watch(anchor)
+        orderFrontRegardless()
     }
     private func watch(_ anchor: NSWindow) {
         stopWatching()
@@ -458,12 +548,7 @@ final class QuickPanel: NSPanel {
             }
         }
         setFrame(widgetFrame(at: point),display:true)
-        orderFrontRegardless()
-        if Identity.motion, let layer = contentView?.layer {
-            let fade = CABasicAnimation(keyPath: "opacity")
-            fade.fromValue = 0; fade.toValue = 1; fade.duration = 0.16
-            layer.add(fade, forKey: "fade")
-        }
+        reveal()
     }
     func dismiss() {
         if isWidget && isVisible {
@@ -471,6 +556,8 @@ final class QuickPanel: NSPanel {
         }
         stopWatching()
         orderOut(nil)
+        contentView?.layer?.removeAnimation(forKey: "expand")
+        contentView?.layer?.removeAnimation(forKey: "fade")
     }
     private func stopWatching() {
         if let token = inside { NSEvent.removeMonitor(token); inside = nil }

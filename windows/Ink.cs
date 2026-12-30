@@ -98,6 +98,20 @@ namespace Sona {
                 }
             }
         }
+        // The same two halves as the player. Overlap by one pixel at
+        // rest to keep the filled triangle solid on low-DPI screens.
+        public static void Playback(Graphics g,float cx,float cy,float side,Color color,float pause) {
+            PointF Vertex(float x,float y,float u,float v) => new PointF(
+                cx+(x+(u-x)*pause-.5f)*side,cy+(y+(v-y)*pause-.5f)*side);
+            using(var brush=new SolidBrush(color)){
+                g.FillPolygon(brush,new[]{
+                    Vertex(.19f,.05f,.14f,.09f),Vertex(.58f,.26f,.39f,.09f),
+                    Vertex(.58f,.74f,.39f,.91f),Vertex(.19f,.95f,.14f,.91f)});
+                g.FillPolygon(brush,new[]{
+                    Vertex(.54f,.24f,.61f,.09f),Vertex(.99f,.49f,.86f,.09f),
+                    Vertex(.99f,.51f,.86f,.91f),Vertex(.54f,.76f,.61f,.91f)});
+            }
+        }
         public static void Symbol(Graphics g,string name,float cx,float cy,float side,Color color) {
             if(name=="mark"){Mark(g,cx-side/2,cy-side/2,side,color);return;}
             var state=g.Save();
@@ -117,8 +131,6 @@ namespace Sona {
                     case "min": Line(4,12,20,12);break;
                     case "max": g.DrawRectangle(p,5,5,14,14);break;
                     case "restore": g.DrawRectangle(p,4,8,12,12);Lines(8,7,8,4,20,4,20,16,17,16);break;
-                    case "play": g.FillPolygon(b,new[]{new Point(7,4),new Point(20,12),new Point(7,20)});break;
-                    case "pause": Ink.Fill(g,color,new RectangleF(6.5f,5,3.5f,14),1);Ink.Fill(g,color,new RectangleF(14,5,3.5f,14),1);break;
                     case "replay": g.DrawArc(p,4,4,16,16,-140,291);Lines(6,2,6,8,12,8);break;
                     case "prev": Line(4,5,4,19);Lines(18,5,7,12,18,19,18,5);break;
                     case "next": Line(20,5,20,19);Lines(6,5,17,12,6,19,6,5);break;

@@ -32,7 +32,7 @@ namespace Sona {
                 // layout. The last coordinate must lie inside the menu.
                 popup.Size=new Size(card.Width,card.Height+1);
                 // Keep all corners black even without Windows 11 DWM rounding.
-                using(var shape=Ink.Rounded(new RectangleF(0,0,card.Width,card.Height),Px(18))){
+                using(var shape=Ink.Rounded(new RectangleF(0,0,card.Width,card.Height),Px(22))){
                     var old=popup.Region;
                     popup.Region=new Region(shape);
                     old?.Dispose();
@@ -55,7 +55,7 @@ namespace Sona {
             public NowPlaying(Player owner) {
                 app=owner;s=owner.scale;
                 AutoScaleMode=AutoScaleMode.None;
-                BackColor=Ink.Grey(16);
+                BackColor=Color.Black;
                 Size=new Size(P(324),P(282));
                 DoubleBuffered=true;
                 AccessibleName="Плеер Sona";
@@ -70,26 +70,26 @@ namespace Sona {
                     return b;
                 }
                 void Dismiss()=>app.tray.ContextMenuStrip.Close();
-                back=Add("prev","Предыдущий режим",69,119,42,42,()=>app.backMode.PerformClick());
-                listen=Add("play","Слушать",134,112,56,56,()=>app.play.PerformClick(),22);
+                back=Add("prev","Предыдущий режим",69,122,42,42,()=>app.backMode.PerformClick());
+                listen=Add("play","Слушать",134,115,56,56,()=>app.play.PerformClick(),19);
                 listen.Primary=true;
-                next=Add("next","Следующий режим",213,119,42,42,()=>app.nextMode.PerformClick());
-                volume=Add("volume","Выключить звук",12,170,42,42,()=>app.mute.PerformClick());
+                next=Add("next","Следующий режим",213,122,42,42,()=>app.nextMode.PerformClick());
+                volume=Add("volume","Выключить звук",12,172,42,42,()=>app.mute.PerformClick());
                 level=new LevelControl(s,n=>app.Send("volume:"+n)){BackColor=BackColor};
-                level.SetBounds(P(54),P(172),P(216),P(38));
+                level.SetBounds(P(54),P(174),P(216),P(38));
                 Controls.Add(level);
-                clock=Add("timer","Таймер",270,170,42,42,()=>{Dismiss();app.OpenDetails();});
-                small=Add("mini","Мини-плеер",10,229,153,42,()=>{Dismiss();app.SetMini(!app.mini);});
-                small.DrawContent=(g,h)=>TextButton(g,small,app.mini?"Развернуть":"Мини-плеер",h,13,false);
-                show=Add("open","Открыть Sona",166,229,148,42,()=>{Dismiss();app.Restore();});
-                show.DrawContent=(g,h)=>TextButton(g,show,"Открыть",h,32,true);
-                pin=Add("pin","Закрепить виджет",183,6,36,36,app.ToggleWidget,17);
-                power=Add("quit","Выйти из Sona",222,7,91,34,()=>{
+                clock=Add("timer","Таймер",270,172,42,42,()=>{Dismiss();app.OpenDetails();});
+                small=Add("mini","Мини-плеер",10,230,148,42,()=>{Dismiss();app.SetMini(!app.mini);});
+                small.DrawContent=(g,h)=>TextButton(g,small,app.mini?"Развернуть":"Мини-плеер",h);
+                show=Add("open","Открыть Sona",166,230,148,42,()=>{Dismiss();app.Restore();});
+                show.DrawContent=(g,h)=>TextButton(g,show,"Открыть",h);
+                pin=Add("pin","Закрепить виджет",187,6,38,38,app.ToggleWidget,17);
+                power=Add("quit","Выйти из Sona",227,6,87,38,()=>{
                     Dismiss();
                     app.exiting=true;
                     app.Close();
                 });
-                power.DrawContent=(g,h)=>TextButton(g,power,"Выйти",h,11,true);
+                power.DrawContent=(g,h)=>TextButton(g,power,"Выйти",h);
                 foreach(Control c in Controls)c.PreviewKeyDown+=(_,e)=>{
                     if(e.KeyCode==Keys.Tab || e.KeyCode==Keys.Right || e.KeyCode==Keys.Left)e.IsInputKey=true;
                 };
@@ -102,16 +102,19 @@ namespace Sona {
                 }
                 return base.ProcessCmdKey(ref msg,keys);
             }
-            void TextButton(Graphics g,Surface b,string text,float hover,int left,bool right) {
+            void TextButton(Graphics g,Surface b,string text,float hover) {
                 int half=b.Height/2;
-                var rect=new Rectangle(0,0,b.Width,b.Height);
-                var c=!b.Enabled?Ink.Grey(92):Ink.Grey((b==power?165:217)+(int)(38*hover));
-                if(hover>0)Ink.Fill(g,Ink.Grey(16+(int)(38*hover)),rect,half);
-                var arrow=b==power?P(16):P(19);
-                Ink.Symbol(g,b.Glyph,right?b.Width-P(22):P(left+10),half,arrow,c);
-                int start=right?P(left):P(left+30);
-                TextRenderer.DrawText(g,text,b==power?desc:label,new Rectangle(start,0,b.Width-start-P(right?32:4),b.Height),c,
-                    TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine|TextFormatFlags.NoPrefix|TextFormatFlags.NoPadding);
+                var rect=b.ClientRectangle;
+                var c=!b.Enabled?Ink.Grey(92):Ink.Grey((b==power?175:217)+(int)(38*hover));
+                if(hover>0)Ink.Fill(g,Ink.Grey((int)(42*hover)),rect,half);
+                int icon=b==power?P(16):P(19),gap=P(9);
+                var face=b==power?desc:label;
+                var flags=TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine|TextFormatFlags.NoPrefix|TextFormatFlags.NoPadding;
+                var width=TextRenderer.MeasureText(g,text,face,rect.Size,flags).Width;
+                var start=Math.Max(0,(b.Width-width-icon-gap)/2);
+                Ink.Symbol(g,b.Glyph,start+icon*.5f,half,icon,c);
+                int left=start+icon+gap;
+                TextRenderer.DrawText(g,text,face,new Rectangle(left,0,b.Width-left,b.Height),c,flags);
                 if(b.Focused&&ShowFocusCues)ControlPaint.DrawFocusRectangle(g,rect,Color.White,BackColor);
             }
             public void Sync() {
@@ -143,10 +146,10 @@ namespace Sona {
                 base.OnPaint(e);
                 var g=e.Graphics;
                 g.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-                Ink.Mark(g,P(15),P(11),P(27),Color.White);
-                Ink.Word(g,P(51),P(24),brand,Ink.Grey(223));
+                Ink.Mark(g,P(17),P(12),P(26),Color.White);
+                Ink.Word(g,P(52),P(25),brand,Ink.Grey(223));
                 var flags=TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine|TextFormatFlags.NoPrefix|TextFormatFlags.NoPadding|TextFormatFlags.EndEllipsis;
-                TextRenderer.DrawText(g,heading,title,new Rectangle(P(22),P(46),P(280),P(30)),Color.White,flags);
+                TextRenderer.DrawText(g,heading,title,new Rectangle(P(22),P(47),P(280),P(30)),Color.White,flags);
                 TextRenderer.DrawText(g,status,desc,new Rectangle(P(23),P(75),P(196),P(23)),Ink.Grey(167),flags);
                 if(ratio>=0) {
                     TextRenderer.DrawText(g,remainingText,label,new Rectangle(P(216),P(75),P(85),P(23)),Ink.Grey(224),flags|TextFormatFlags.Right);
@@ -155,8 +158,8 @@ namespace Sona {
                 }
                 using(var line=new Pen(Ink.Grey(49),Math.Max(1,s))){
                     g.DrawLine(line,P(22),P(220),P(302),P(220));
-                    g.DrawLine(line,P(164),P(240),P(164),P(260));
-                    using(var edge=Ink.Rounded(new RectangleF(.5f,.5f,Width-1,Height-1),P(18)))
+                    g.DrawLine(line,P(162),P(242),P(162),P(260));
+                    using(var edge=Ink.Rounded(new RectangleF(.5f,.5f,Width-1,Height-1),P(22)))
                         g.DrawPath(line,edge);
                 }
             }
