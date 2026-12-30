@@ -37,7 +37,10 @@ namespace Sona {
             protected override CreateParams CreateParams {
                 get {
                     var value=base.CreateParams;
-                    value.ExStyle|=0x80; // WS_EX_TOOLWINDOW
+                    // ShowWithoutActivation handles the first paint. Keep the
+                    // strip out of activation when a popup above it closes too.
+                    const int ToolWindow=0x80, NoActivate=0x08000000;
+                    value.ExStyle|=ToolWindow|NoActivate;
                     return value;
                 }
             }

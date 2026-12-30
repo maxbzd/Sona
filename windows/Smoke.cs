@@ -119,15 +119,7 @@ namespace Sona {
                 await CheckFlyout("with-widget",false);
                 if(widget!=pinnedWindow || widget.Bounds!=pinnedLocation || !widget.Visible)
                     throw new Exception("Tray menu displaced the pinned widget");
-                ClickStripButton(widget,widget.sound);
-                await Until(()=>silenced && active,"widget mute");
-                ClickStripButton(widget,widget.sound);
-                await Until(()=>!silenced && active,"widget sound");
-                ClickStripButton(widget,widget.listen);
-                await Until(()=>!active,"widget pause");
-                ClickStripButton(widget,widget.listen);
-                await Until(()=>active,"widget resume");
-                widget.release.PerformClick();
+                await CheckStripDuringTyping();
                 if(widget!=null)throw new Exception("Widget still present after unpin");
                 SetMini(true);
                 Close();

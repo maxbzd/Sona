@@ -36,6 +36,33 @@ namespace Sona {
                 throw new Exception("Widget took input focus on mouse up");
             if(!button.CanSelect)throw new Exception("Lost widget button accessibility");
         }
+        async Task CheckStripDuringTyping() {
+            // Focus a separate editor owned only by the test. The tray menu
+            // above has its own activation rules and is not an editor.
+            using(var draft=new Form { Text="Typing test",ShowInTaskbar=false,
+                StartPosition=FormStartPosition.CenterScreen,Size=Pixels(250,96) }) {
+                var input=new TextBox { Text="Sona",Dock=DockStyle.Fill,Multiline=true };
+                draft.Controls.Add(input);
+                draft.Show();
+                draft.Activate();
+                input.Focus();
+                await Until(()=>input.Focused,"test document focus");
+                input.Select(1,2);
+                bool lost=false;
+                input.LostFocus+=(_,e)=>lost=true;
+                ClickStripButton(widget,widget.sound);
+                await Until(()=>silenced && active,"widget mute");
+                ClickStripButton(widget,widget.sound);
+                await Until(()=>!silenced && active,"widget sound");
+                ClickStripButton(widget,widget.listen);
+                await Until(()=>!active,"widget pause");
+                ClickStripButton(widget,widget.listen);
+                await Until(()=>active,"widget resume");
+                widget.release.PerformClick();
+                if(lost || !input.Focused || input.SelectionStart!=1 || input.SelectionLength!=2)
+                    throw new Exception("Widget disturbed the test document selection");
+            }
+        }
         // Only a clean, disposable CI profile. Capture the test window,
         // never the entire monitor. There is no capture code in a release.
         void Snap(Control window,string name) {
