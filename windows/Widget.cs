@@ -52,10 +52,11 @@ namespace Sona {
             protected override CreateParams CreateParams {
                 get {
                     var value=base.CreateParams;
-                    // ShowWithoutActivation handles the first paint. Keep the
-                    // strip out of activation when a popup above it closes too.
-                    const int ToolWindow=0x80, NoActivate=0x08000000;
-                    value.ExStyle|=ToolWindow|NoActivate;
+                    // Setting Form.TopMost makes SetVisibleCore focus the first
+                    // button after ShowWithoutActivation. Create the HWND in
+                    // the topmost band instead, with no activation at any step.
+                    const int AlwaysOnTop=0x8, ToolWindow=0x80, NoActivate=0x08000000;
+                    value.ExStyle|=AlwaysOnTop|ToolWindow|NoActivate;
                     return value;
                 }
             }
@@ -67,7 +68,6 @@ namespace Sona {
                 DoubleBuffered=true;
                 FormBorderStyle=FormBorderStyle.None;
                 StartPosition=FormStartPosition.Manual;
-                TopMost=true;
                 ShowInTaskbar=false;
                 BackColor=Ink.Grey(15);
                 face=Ink.Face(14*S,true);

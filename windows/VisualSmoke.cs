@@ -13,6 +13,16 @@ namespace Sona {
         static extern IntPtr SendMessage(IntPtr hwnd,int msg,IntPtr wp,IntPtr lp);
         [DllImport("user32.dll")]
         static extern IntPtr WindowFromPoint(Point point);
+        [DllImport("user32.dll",ExactSpelling=true)]
+        static extern int GetWindowLongW(IntPtr hwnd,int index);
+        static void CheckStripWindow(DeskStrip strip) {
+            const int ExStyle=-20, expected=0x8|0x80|0x08000000;
+            var style=GetWindowLongW(strip.Handle,ExStyle);
+            if((style & expected)!=expected)
+                throw new Exception($"Missing topmost, tool or no-activate style {style:X8}");
+            if(strip.ContainsFocus || Form.ActiveForm==strip)
+                throw new Exception("Showing the widget took focus");
+        }
         static void CheckPointer(Control target) {
             var center=target.PointToScreen(new Point(target.Width/2,target.Height/2));
             if(!target.Visible || !target.Enabled || WindowFromPoint(center)!=target.Handle)
@@ -50,6 +60,13 @@ namespace Sona {
                 input.Select(1,2);
                 bool lost=false;
                 input.LostFocus+=(_,e)=>lost=true;
+                // Detect even a brief loss of focus while creating a new
+                // topmost window, as well as on subsequent input.
+                widget.release.PerformClick();
+                ToggleWidget();
+                await Until(()=>widget?.Visible==true,"repin while typing");
+                CheckStripWindow(widget);
+                if(lost || !input.Focused)throw new Exception("Pinning interrupted typing");
                 int volume=levelPercent;
                 void Wheel(int delta)=>SendMessage(widget.sound.Handle,0x20a,(IntPtr)(delta<<16),IntPtr.Zero);
                 Wheel(-60);Wheel(-60);Wheel(-120);

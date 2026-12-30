@@ -119,7 +119,8 @@ namespace Sona {
                 var oldCore=browser.CoreWebView2;
                 ToggleWidget();
                 await Until(()=>widget?.Visible==true && !mini,"pin widget");
-                if(!widget.TopMost || !ReferenceEquals(oldCore,browser.CoreWebView2) || !active)
+                CheckStripWindow(widget);
+                if(!ReferenceEquals(oldCore,browser.CoreWebView2) || !active)
                     throw new Exception("Widget replaced or paused the player");
                 await Task.Delay(250);
                 Snap(widget,"widget");
@@ -176,6 +177,7 @@ namespace Sona {
                 // first play press must work without revealing the player.
                 ToggleWidget();
                 await Until(()=>widget?.Visible==true,"show sleeping widget");
+                CheckStripWindow(widget);
                 if(!browser.CoreWebView2.IsSuspended)throw new Exception("Pinning woke a suspended player");
                 ClickStripButton(widget,widget.listen);
                 await Until(()=>active,"wake from pinned widget");
