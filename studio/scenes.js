@@ -107,13 +107,15 @@ function finishClock(){
  show();if(!finished)toast('Время вышло')
 }
 function tick(){
- updateElapsed()
- if(!timed())window.sonaStage?.progress?.()
- if(!limit){timerControl.querySelector('#time').textContent=finished?'Заново':'Таймер';return}
+ syncTicker()
  const left=clockLeft()
- timerControl.querySelector('#time').textContent=timed()?'Сценарий':format(Math.max(0,Math.ceil(left)))
- if(timed())updateProgress()
- if(!armed&&!left)finishClock()
+ if(window.sonaStage)window.sonaStage.progress()
+ else{
+  updateElapsed()
+  timerControl.querySelector('#time').textContent=!limit?(finished?'Заново':'Таймер'):timed()?'Сценарий':format(Math.ceil(left))
+  if(timed())updateProgress()
+ }
+ if(limit&&!armed&&!left)finishClock()
 }
 // One-shot opening and a native loop with its overlap already mixed in.
 // BufferSource looping and gain automation both follow the audio clock in background tabs.
