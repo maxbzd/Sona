@@ -183,11 +183,15 @@ Write-Output "::notice::Cold open on fresh system. Window by $firstWindow ms, fi
 # Closing the window and starting the app again must bring the hidden player
 # back instead of creating a second profile or leaving an orphan process.
 $handle=$player.MainWindowHandle
-if (!$player.CloseMainWindow()) { throw 'Could not close to the tray' }
+# Use the title bar's system command. Process.CloseMainWindow posts a
+# bare WM_CLOSE, which WinForms classifies as TaskManagerClosing.
+if (![SonaWizard]::PostMessage($handle,0x112,0xf060,0)) { throw 'Could not close to the tray' }
 for ($i=0; $i -lt 60 -and [SonaWizard]::IsWindowVisible($handle); $i++) { Start-Sleep -Milliseconds 80 }
 if ($player.HasExited -or [SonaWizard]::IsWindowVisible($handle)) { throw 'Close did not hide to the tray' }
-$layout=Get-Content "$env:LOCALAPPDATA/Sona/window.txt"
-if ($layout.Count -ne 5 -or $layout[4] -ne '1') { throw 'Missing tray onboarding preference' }
+$layout=[IO.File]::ReadAllLines("$env:LOCALAPPDATA/Sona/window.txt")
+if ($layout.Count -ne 5 -or $layout[4] -ne '1') {
+  throw "Missing tray onboarding preference (rows=$($layout.Count), seen=$($layout[-1]), exited=$($player.HasExited))"
+}
 $restoreWatch=[Diagnostics.Stopwatch]::StartNew()
 $duplicate=Start-Process -PassThru -FilePath $exe
 if (!$duplicate.WaitForExit(12000) -or $duplicate.ExitCode -ne 0) { throw 'Second instance stayed open' }

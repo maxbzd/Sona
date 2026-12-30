@@ -18,6 +18,21 @@ namespace Sona {
             if(!target.Visible || !target.Enabled || WindowFromPoint(center)!=target.Handle)
                 throw new Exception("Blocked pointer target "+target.AccessibleName+" at "+center);
         }
+        // Exercise the button's mouse path, not just its managed Click
+        // callback. A strip over a document must leave text focus in place.
+        static void ClickStripButton(DeskStrip strip,Surface button) {
+            CheckPointer(button);
+            var point=(IntPtr)(((button.Height/2)<<16)|(button.Width/2));
+            const int mouseDown=0x201,mouseUp=0x202,activate=0x21,client=1;
+            var response=SendMessage(button.Handle,activate,strip.Handle,(IntPtr)((mouseDown<<16)|client));
+            if(response.ToInt32()!=3)throw new Exception("Widget tried to activate on press: "+response);
+            SendMessage(button.Handle,mouseDown,(IntPtr)1,point);
+            if(strip.ContainsFocus || Form.ActiveForm==strip)
+                throw new Exception("Widget took input focus on mouse down");
+            SendMessage(button.Handle,mouseUp,IntPtr.Zero,point);
+            if(strip.ContainsFocus || Form.ActiveForm==strip)
+                throw new Exception("Widget took input focus on mouse up");
+        }
         // Only a clean, disposable CI profile. Capture the test window,
         // never the entire monitor. There is no capture code in a release.
         void Snap(Control window,string name) {
