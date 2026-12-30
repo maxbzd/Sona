@@ -15,6 +15,25 @@ public static class SonaWizard {
   [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr hwnd,uint message,IntPtr wp,IntPtr lp);
   [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr hwnd,int message,IntPtr wp,StringBuilder lp);
   [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hwnd,int[] rect);
+  [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr hwnd,int[] rect);
+  [DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr hwnd);
+  [DllImport("user32.dll")] static extern IntPtr ChildWindowFromPointEx(IntPtr hwnd,Point point,uint flags);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd,out int id);
+  [StructLayout(LayoutKind.Sequential)] struct Point { public int x,y; }
+  // Click the real caption button on the installed test window. Do not
+  // send input to the desktop or depend on which window has the focus.
+  public static bool CloseButton(IntPtr main,int processId) {
+    int[] r = new int[4];
+    if (!GetClientRect(main,r)) return false;
+    double scale = GetDpiForWindow(main)/96d;
+    var point = new Point {x=r[2]-(int)Math.Round(28*scale), y=(int)Math.Round(25*scale)};
+    IntPtr button = ChildWindowFromPointEx(main,point,7);
+    if (button==IntPtr.Zero || button==main || !GetClientRect(button,r)) return false;
+    GetWindowThreadProcessId(button,out int owner);
+    if (owner!=processId || Math.Abs(r[2]-36*scale)>1 || Math.Abs(r[3]-36*scale)>1) return false;
+    var center = (IntPtr)(((r[3]/2)<<16) | (r[2]/2));
+    return PostMessage(button,0x201,(IntPtr)1,center) && PostMessage(button,0x202,IntPtr.Zero,center);
+  }
   public static string Caption(IntPtr hwnd) {
     var b=new StringBuilder(220);
     SendMessage(hwnd,13,(IntPtr)b.Capacity,b);return b.ToString();
@@ -183,11 +202,11 @@ Write-Output "::notice::Cold open on fresh system. Window by $firstWindow ms, fi
 # Closing the window and starting the app again must bring the hidden player
 # back instead of creating a second profile or leaving an orphan process.
 $handle=$player.MainWindowHandle
-# Use the title bar's system command. Process.CloseMainWindow posts a
-# bare WM_CLOSE, which WinForms classifies as TaskManagerClosing.
-if (![SonaWizard]::PostMessage($handle,0x112,0xf060,0)) { throw 'Could not close to the tray' }
+if (![SonaWizard]::CloseButton($handle,$player.Id)) { throw 'Could not reach the installed caption button' }
 for ($i=0; $i -lt 60 -and [SonaWizard]::IsWindowVisible($handle); $i++) { Start-Sleep -Milliseconds 80 }
-if ($player.HasExited -or [SonaWizard]::IsWindowVisible($handle)) { throw 'Close did not hide to the tray' }
+if ($player.HasExited -or [SonaWizard]::IsWindowVisible($handle)) {
+  throw "Caption click did not hide to the tray (exited=$($player.HasExited), title=$($player.MainWindowTitle))"
+}
 $layout=[IO.File]::ReadAllLines("$env:LOCALAPPDATA/Sona/window.txt")
 if ($layout.Count -ne 5 -or $layout[4] -ne '1') {
   throw "Missing tray onboarding preference (rows=$($layout.Count), seen=$($layout[-1]), exited=$($player.HasExited))"

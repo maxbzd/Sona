@@ -150,8 +150,8 @@ namespace Sona {
                 if(remaining!=left)throw new Exception($"Paused tray clock changed from {left} to {remaining}");
                 await browser.CoreWebView2.ExecuteScriptAsync("document.querySelector('#close').click();resetClock(0)");
                 await Until(()=>remaining<0 && details.Text=="Таймер","clear timer");
-                Close();
-                await Until(()=>!Visible,"pause inside tray");
+                SendMessage(Handle,0x112,(IntPtr)0xf060,IntPtr.Zero); // WM_SYSCOMMAND / SC_CLOSE
+                await Until(()=>!Visible,"system close to tray");
                 await Until(()=>browser.CoreWebView2.IsSuspended,"tray idle");
                 Reveal();
                 await Verify("!document.hidden && !playing");
@@ -177,7 +177,7 @@ namespace Sona {
                     await Until(()=>ready && opening==null && recovery==null,"reconnect");
                     await Verify("!!window.sonaStage && !playing && document.querySelectorAll('#miniCaption').length===1");
                 }
-                System.IO.File.WriteAllText(report,"PASS frame, menu, modal, WebView2, recovery, local 528 Hz, mini, pin, volume, timer, tray, restore, suspend, wake."+startInfo+stats);
+                System.IO.File.WriteAllText(report,"PASS frame, menu, modal, editor focus, system close, WebView2, recovery, local 528 Hz, mini, pin, volume, timer, tray, restore, suspend, wake."+startInfo+stats);
             }catch(Exception ex){
                 System.IO.File.WriteAllText(report,ex.ToString());
             }finally{
