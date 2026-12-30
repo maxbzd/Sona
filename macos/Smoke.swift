@@ -46,6 +46,25 @@ extension Sona {
         }
         return nil
     }
+    // Route a real down/up pair only to this test process's pinned panel.
+    // Exercise SwiftUI hit testing without moving the system pointer.
+    @MainActor private func press(_ strip: QuickPanel, x: CGFloat) throws {
+        let keyBefore = NSApp.keyWindow
+        let start = ProcessInfo.processInfo.systemUptime
+        func mouse(_ type: NSEvent.EventType, _ offset: TimeInterval) -> NSEvent? {
+            NSEvent.mouseEvent(with:type, location:NSPoint(x:x, y:strip.frame.height / 2),
+                modifierFlags:[], timestamp:start + offset, windowNumber:strip.windowNumber,
+                context:nil, eventNumber:1, clickCount:1, pressure:offset == 0 ? 1 : 0)
+        }
+        guard let down = mouse(.leftMouseDown,0), let up = mouse(.leftMouseUp,0.04) else {
+            throw Failure.test("widget mouse event")
+        }
+        try verify(!strip.canBecomeKey && !strip.isKeyWindow, "widget key policy")
+        try verify(strip.contentView?.acceptsFirstMouse(for: down) == true,"widget first click")
+        NSApp.postEvent(up, atStart:true)
+        strip.sendEvent(down)
+        try verify(NSApp.keyWindow === keyBefore && !strip.isKeyWindow,"widget took keyboard focus")
+    }
     @MainActor func smoke() async {
         do {
             let start = ProcessInfo.processInfo.systemUptime
@@ -109,6 +128,14 @@ extension Sona {
             try await pauseFor(320)
             try verify(first.frame.size == NSSize(width:332,height:70) && model.shortTitle.contains("528"),"widget fit")
             if let content = first.contentView { try png(content,"widget") }
+            try press(first,x:35)
+            try await until("widget pause click") { !model.playing }
+            try press(first,x:35)
+            try await until("widget resume click") { model.playing }
+            try press(first,x:259)
+            try await until("widget mute click") { model.muted && model.playing }
+            try press(first,x:259)
+            try await until("widget sound click") { !model.muted && model.playing }
             guard let screen = first.screen else { throw Failure.test("missing widget display") }
             let position = NSPoint(x:screen.visibleFrame.midX-155, y:screen.visibleFrame.midY)
             first.setFrameOrigin(position)

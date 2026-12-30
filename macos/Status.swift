@@ -306,8 +306,14 @@ struct IslandView: View {
     }
 }
 
+// Custom SwiftUI buttons should respond to a single click on an inactive
+// panel as well, including pre-macOS 15 hosting views.
+private final class PanelContent: NSHostingView<IslandView> {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+}
+
 final class QuickPanel: NSPanel {
-    override var canBecomeKey: Bool { true }
+    override var canBecomeKey: Bool { !isWidget }
     override var canBecomeMain: Bool { false }
     var outside: Any?
     var inside: Any?
@@ -332,7 +338,8 @@ final class QuickPanel: NSPanel {
         backgroundColor = .clear
         isMovableByWindowBackground = true
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
-        let host = NSHostingView(rootView: IslandView(model: model, isWidget: isWidget))
+        becomesKeyOnlyIfNeeded = isWidget
+        let host = PanelContent(rootView: IslandView(model: model, isWidget: isWidget))
         host.sizingOptions = []
         host.frame = NSRect(origin: .zero, size: size)
         host.wantsLayer = true
