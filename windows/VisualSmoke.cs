@@ -56,6 +56,10 @@ namespace Sona {
                 await Until(()=>levelPercent==volume-8,"widget wheel burst");
                 if(!widget.AccessibleDescription.Contains("Громкость "+(volume-8)+"%"))
                     throw new Exception("Missing volume feedback");
+                if(!widget.AccessibleDescription.Contains(Digits()))
+                    throw new Exception("Volume feedback obscured the timer");
+                await Task.Delay(120);
+                Snap(widget,"widget-volume");
                 Wheel(240);
                 await Until(()=>levelPercent==volume,"widget wheel restore");
                 ClickStripButton(widget,widget.sound);

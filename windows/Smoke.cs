@@ -28,17 +28,25 @@ namespace Sona {
             throw new Exception(expression);
         }
         async Task<string> Usage(string label) {
-            var processes=browser.CoreWebView2.Environment.GetProcessInfos();
-            var ids=new System.Collections.Generic.HashSet<int>{Process.GetCurrentProcess().Id};
-            foreach(var p in processes)ids.Add((int)p.ProcessId);
+            // Keep private bytes at the end of the sample, and only count
+            // CPU deltas from live processes observed at both ends. WebView2
+            // can retire a helper while a page is becoming idle.
+            var start=new System.Collections.Generic.Dictionary<int,long>();
             long cpu=0,ram=0;
             var watch=Stopwatch.StartNew();
             for(int i=0;i<2;i++) {
+                var ids=new System.Collections.Generic.HashSet<int>();
+                using(var host=Process.GetCurrentProcess())ids.Add(host.Id);
+                foreach(var p in browser.CoreWebView2.Environment.GetProcessInfos())ids.Add((int)p.ProcessId);
                 foreach(int id in ids) {
                     try {
                         using(var process=Process.GetProcessById(id)) {
-                            cpu+=(i==0?-1:1)*process.TotalProcessorTime.Ticks;
-                            if(i==1)ram+=process.PrivateMemorySize64;
+                            long ticks=process.TotalProcessorTime.Ticks;
+                            if(i==0)start[id]=ticks;
+                            else {
+                                if(start.TryGetValue(id,out long initial))cpu+=Math.Max(0,ticks-initial);
+                                ram+=process.PrivateMemorySize64;
+                            }
                         }
                     } catch(ArgumentException) {} catch(InvalidOperationException) {}
                 }
@@ -65,6 +73,8 @@ namespace Sona {
                 await CheckFlyout("tray",true);
                 if(frameFailure!=null)throw frameFailure;
                 await Verify("!document.querySelector('#launch') && typeof selectMode==='function'");
+                await Verify("!document.hidden && !playing && scheduledFrame===null");
+                var stats=await Usage("window paused");
                 await browser.CoreWebView2.ExecuteScriptAsync("selectMode(33,false)");
                 await Verify("mainIndex()===33 && !playing");
                 await browser.CoreWebView2.ExecuteScriptAsync("resetClock(25,true);document.querySelector('#miniWindow').click()");
@@ -105,7 +115,7 @@ namespace Sona {
                 await Verify("/24:[0-5][0-9]/.test(document.querySelector('#miniCaption').innerText)");
                 await Until(()=>remaining<1500 && remaining>1480 && progress>0,"live timer");
                 await CheckFlyout("timer",false);
-                var stats=await Usage("mini");
+                stats+=await Usage("mini");
                 var oldCore=browser.CoreWebView2;
                 ToggleWidget();
                 await Until(()=>widget?.Visible==true && !mini,"pin widget");
@@ -121,6 +131,8 @@ namespace Sona {
                     throw new Exception("Tray menu displaced the pinned widget");
                 await CheckStripDuringTyping();
                 if(widget!=null)throw new Exception("Widget still present after unpin");
+                await Verify("!document.hidden && playing && unit?.current?.hz===528");
+                stats+=await Usage("window playing");
                 SetMini(true);
                 Close();
                 await Until(()=>!Visible,"hide to tray");
@@ -160,9 +172,16 @@ namespace Sona {
                 await Task.Delay(1500);
                 if(idle.Enabled || suspendedPending)throw new Exception("Polling a suspended WebView");
                 stats+=await Usage("tray suspended");
-                play.PerformClick();
-                await Until(()=>active,"wake from tray");
-                await Verify("playing && ctx.state==='running'");
+                // Opening a native strip should cost no browser wake; the
+                // first play press must work without revealing the player.
+                ToggleWidget();
+                await Until(()=>widget?.Visible==true,"show sleeping widget");
+                if(!browser.CoreWebView2.IsSuspended)throw new Exception("Pinning woke a suspended player");
+                ClickStripButton(widget,widget.listen);
+                await Until(()=>active,"wake from pinned widget");
+                await Verify("playing && ctx.state==='running' && document.hidden && scheduledFrame===null");
+                if(WindowState!=FormWindowState.Minimized)throw new Exception("Widget revealed the main window");
+                widget.release.PerformClick();
                 Restore();
                 await Verify("!document.hidden && playing");
                 play.PerformClick();
@@ -177,7 +196,7 @@ namespace Sona {
                     await Until(()=>ready && opening==null && recovery==null,"reconnect");
                     await Verify("!!window.sonaStage && !playing && document.querySelectorAll('#miniCaption').length===1");
                 }
-                System.IO.File.WriteAllText(report,"PASS frame, menu, modal, editor focus, system close, WebView2, recovery, local 528 Hz, mini, pin, volume, timer, tray, restore, suspend, wake."+startInfo+stats);
+                System.IO.File.WriteAllText(report,"PASS frame, menu, modal, editor focus, system close, WebView2, recovery, local 528 Hz, mini, pin, volume, timer, tray, restore, suspend, widget wake."+startInfo+stats);
             }catch(Exception ex){
                 System.IO.File.WriteAllText(report,ex.ToString());
             }finally{
