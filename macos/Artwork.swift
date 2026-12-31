@@ -42,16 +42,18 @@ import ImageIO
             if i==0 { body.move(to:point) } else { body.addLine(to:point) }
         }
         body.closeSubpath()
+        g.addPath(body)
+        g.setFillColor(grey(0))
+        g.fillPath()
+        // Catch light on the rim while keeping the face OLED black.
         g.saveGState()
         g.addPath(body)
-        g.clip()
-        let shade = CGGradient(colorsSpace:space,colors:[grey(0.122),grey(0.018),grey(0.005)] as CFArray,locations:[0,0.54,1])!
-        g.drawLinearGradient(shade,start:CGPoint(x:32,y:4),end:CGPoint(x:32,y:60),options:[])
-        g.restoreGState()
-        g.addPath(body)
-        g.setStrokeColor(grey(0.29))
         g.setLineWidth(n<=32 ? 1.1 : 0.48)
-        g.strokePath()
+        g.replacePathWithStrokedPath()
+        g.clip()
+        let rim = CGGradient(colorsSpace:space,colors:[grey(0.4),grey(0.21)] as CFArray,locations:[0,1])!
+        g.drawLinearGradient(rim,start:CGPoint(x:32,y:3),end:CGPoint(x:32,y:61),options:[])
+        g.restoreGState()
         g.translateBy(x:32,y:32)
         let markScale: CGFloat = n <= 32 ? 0.93 : 0.82
         g.scaleBy(x:markScale,y:markScale)
@@ -64,16 +66,18 @@ import ImageIO
         }
     }
     static func background(_ g: CGContext) {
-        g.setFillColor(grey(0.014))
+        g.setFillColor(grey(0))
         g.fill(CGRect(x:0,y:0,width:600,height:362))
-        // Finder draws the real icons, file names and the Applications alias.
-        // Leave space for localised labels below them, in both appearances.
-        let pool = CGGradient(colorsSpace:space,colors:[grey(0.46),grey(0.26),grey(0.014,0)] as CFArray,locations:[0,0.38,1])!
-        for x in [156.0,444.0] {
+        // Finder supplies both labels, in black or white according to the
+        // system appearance. Keep the neutral backing local to the text.
+        let neutral = CGColor(colorSpace:space,components:[0.46,0.46,0.46,1])!
+        let backing = CGGradient(colorsSpace:space,colors:[neutral,neutral,grey(0,0)] as CFArray,locations:[0,0.62,1])!
+        for x: CGFloat in [156,444] {
             g.saveGState()
-            g.translateBy(x:x,y:237)
-            g.scaleBy(x:1,y:0.78)
-            g.drawRadialGradient(pool,startCenter:.zero,startRadius:18,endCenter:.zero,endRadius:151,options:.drawsBeforeStartLocation)
+            let span: CGFloat = x == 156 ? 92 : 123
+            g.translateBy(x:x,y:239)
+            g.scaleBy(x:span,y:29)
+            g.drawRadialGradient(backing,startCenter:.zero,startRadius:0,endCenter:.zero,endRadius:1,options:[])
             g.restoreGState()
         }
         g.saveGState()
