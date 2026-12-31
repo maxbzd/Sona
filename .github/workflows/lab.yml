@@ -85,7 +85,7 @@ jobs:
           python3 tests/downloads.py
           python3 tests/lab.py
           python3 tests/shell_update.py
-          python3 tests/startup.py
+          python3 tests/startup.py --silence
       - name: Verify timer gestures and canvas repaints on the packaged player
         run: |
           python3 tools/serve_player.py --port 3070 &
