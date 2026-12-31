@@ -223,16 +223,17 @@ function render(now,mirror=false){
  }
  if(!mirror)requestPaint()
  const dt=frameTime(now)
- // Mode changes share their outlines. Scenarios keep their timed entrances.
+ // Related shapes share contours. Other changes follow the drawing’s own entrance.
  if(id!==identity){
   handoff=0
   weave.begin(identity,id)
   if(id===12&&weights[id]<.001)clocks[id]=0
-  if(identity===-1){weights.fill(0);weights[id]=1}
   entrance=identity===-1?2:weights[id]>.12?phases[id]:0
   if(identity===-1&&(id===10||id===11||id===13||id===14||id===15))entrance=0
  }
  const weaving=weave.advance(dt)
+ // Snap on first paint and when motion is disabled, even mid-transition.
+ if(!weaving&&(id!==identity||still&&!wasStill)){weights.fill(0);weights[id]=1}
  entrance=still?2:weaving?phases[id]:Math.min(2,entrance+dt)
  frame=shape;identity=id;wasStill=still
  const ease=(a,b,k)=>still||Math.abs(a-b)<.001?b:b+(a-b)*exp(-dt*k)
@@ -241,14 +242,8 @@ function render(now,mirror=false){
  // Loading the next mix is not a pause. Keep the scale of a playing scene.
  const carrying=playing&&loading&&energy>0
  if(!carrying)energy=ease(energy,active?1:0,active?3.6:5)
- // Keep the previous silhouette visible while the first strokes of a new phase arrive.
- const blend=window.sonaStage?.sequences?.focus?2.75:5
+ // The mini-player uses the same handoff time for its crop.
  handoff+=dt
- if(!weaving)for(let i=0;i<weights.length;i++){
-  // Leave space for the first strokes, then clear the old score completely.
-  const rate=i===id?blend:Math.min(10,blend*2*handoff)
-  weights[i]=ease(weights[i],+(id===i),rate)
- }
  if(analysis&&active&&!still)analysis.getByteFrequencyData(freq)
  else freq.fill(0)
  f0=ease(f0,band(1,7),5);f1=ease(f1,band(8,44),4);f2=ease(f2,band(45,310),6)
@@ -1556,7 +1551,15 @@ function scenarioIllustrations(pen,mini=false){
   const eclipse=pen.createRadialGradient(X,Y,.6,0,0,1.32)
   eclipse.addColorStop(0,'#ffffffce');eclipse.addColorStop(.18,'#ffffff3e')
   eclipse.addColorStop(.45,'#ffffff0c');eclipse.addColorStop(1,'#ffffff00')
-  pen.fillStyle=eclipse;point(0,0,1.32,h*(.58+.25*light));pen.fillStyle='#fff'
+  // Draw a hollow halo. Otherwise the dark disc fades at the same time
+  // as its bright interior and the centre briefly flashes grey.
+  pen.beginPath()
+  pen.arc(0,0,1.32,0,tau)
+  pen.moveTo(R,0)
+  pen.arc(0,0,R,0,tau)
+  pen.fillStyle=eclipse
+  pen.globalAlpha=h*(.58+.25*light)*alphaScale()
+  pen.fill('evenodd');pen.fillStyle='#fff'
   const [sx,sy]=polar(theta,R)
   gleam(sx,sy,.49,h*(.26+.18*bass()))
   // A shadow travels across the edge but never interrupts the surface.

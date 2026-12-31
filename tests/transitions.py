@@ -137,9 +137,47 @@ with sync_playwright() as pw:
       check(!weave.active&&weights[33]===1,'motion preference ignored')
       selectMode(12,false);step()
       check(!weave.active&&weights[12]===1,'reduced motion')
-      return [seen.size,modes.length]
+      // Exercise each timed illustration through the normal renderer. A blank
+      // interval can hide between two individually good endpoint screenshots.
+      const scenarios=Object.keys(sessionArt).map(Number)
+      function pick(id){
+        selectMode(id,false)
+        if(record)record.minutes=lengths[id-16]
+        check(mainIndex()===id,'missing scenario '+id)
+      }
+      let timedPairs=0
+      function transition(from,to){
+        still=true
+        pick(from);step(16)
+        still=false
+        focusTime=clocks[from]=6;step(16)
+        const samples=[light()], pair=from+'>'+to
+        pick(to)
+        for(let k=0;k<40;k++){step(50);samples.push(light())}
+        check(!weave.active&&weights[to]===1&&weights.filter(Boolean).length===1,'lingering scene '+pair)
+        const a=samples[0],b=samples.at(-1)
+        const dark=Math.min(a,b),bright=Math.max(a,b)
+        check(dark>500&&Math.min(...samples)>.55*dark,'missing light '+pair)
+        check(Math.max(...samples)<1.55*bright,'flashing scene '+pair)
+        const jump=Math.max(...samples.slice(1).map((v,i)=>Math.abs(v-samples[i])))
+        check(jump<.22*bright,'stepped movement '+pair)
+        timedPairs++
+      }
+      for(const [index,id] of scenarios.entries()){
+        transition(0,id)
+        transition(id,0)
+        transition(scenarios.at(index-1),id)
+      }
+      transition(6,18);transition(18,6)
+      for(const id of [16,19,28,21,22,32,6,18,32,28]){
+        pick(id);step(102);step(108)
+        check(weave.active&&light()>1100,'lost scene during quick switch')
+      }
+      still=true;step()
+      check(!weave.active&&weights[28]===1&&weights.filter(Boolean).length===1,'stale scenario')
+      return [seen.size,modes.length,timedPairs]
     }""")
-    assert result == [272, 17], result
+    assert result == [272, 17, 53], result
     assert not errors, errors
-    print('272 mode transitions, light levels, rapid retargeting and reduced motion passed')
+    print('272 mode and 53 timed transitions, light levels, rapid retargeting and reduced motion passed')
     browser.close()

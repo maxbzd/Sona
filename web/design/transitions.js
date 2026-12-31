@@ -7,12 +7,15 @@ function createWeave({smooth,nib,ellipse,line}){
  const mix=(a,b,u)=>a+(b-a)*u
  const dust=id=>id===12||id===13
  let root,buffer,source,target,elapsed,duration,base,progress=1
- let paired=false,folding=false,light=0,initialLight=0,leaving=false
+ let paired=false,folding=false,light=0,initialLight=0
  let direct,shower,held,initialPhases,weight=1.11,rapid,anchor
  const rows=id=>[0,1,3,11,33].includes(id)
  // Time of the last entrance stroke in each drawing, in its own local clock.
  const lengths=[.98,1.32,1.46,1.62,1.36,1.32,1.87,1.95,1.95,1.18,1.98,1.92,1.47,1.33,1.94,1.98]
- const extent=id=>lengths[id]??1.3
+ // Timed illustrations build up in layers for almost two seconds. Let
+ // those layers appear before taking away the outgoing picture. Using the
+ // short tone entrance here would cut off the last petals and stars.
+ const extent=id=>lengths[id]??(id===33?1.3:2)
  // Pick the shortest correspondence only once, at the instant of a click.
  // Re-solving during playback would make moving curves swap neighbours.
  let pending,order,reverse
@@ -50,14 +53,12 @@ function createWeave({smooth,nib,ellipse,line}){
   }
  }
  function begin(from,to){
-  if(still){progress=1;return}
+  if(still||from<0){progress=1;return}
   const resume=progress<1
   if(resume&&shower)held={sky:target===13?start:end,down:target===13,p:progress,alpha:1}
   else if(resume&&held)held.alpha*=remainingInk()
   if(!resume)held=null
   initialLight=resume?light:0
-  leaving=!horizonModes.includes(from)||!horizonModes.includes(to)
-  if(leaving&&!resume)return
   const pair=(a,b)=>from===a&&to===b||from===b&&to===a
   source=from
   target=to
@@ -69,7 +70,7 @@ function createWeave({smooth,nib,ellipse,line}){
   anchor=from
   if(resume&&base[from]<.45){
    const ink=i=>base[i]*Math.min(1,initialPhases[i]/extent(i))
-   for(const i of horizonModes)if(i!==to&&ink(i)>ink(anchor))anchor=i
+   for(let i=0;i<base.length;i++)if(i!==to&&ink(i)>ink(anchor))anchor=i
   }
   // Match only drawings that actually share a structure. A page and a
   // tunnel share a vanishing point, a mobile and pendulums share strings.
@@ -80,7 +81,8 @@ function createWeave({smooth,nib,ellipse,line}){
   pending=direct
   order=[0,1,2,3,4,5,6,7]
   reverse=[]
-  duration=leaving?.27:rapid?.88:resume?1.18:shower?1.72:direct?1.48:1.22+.22*extent(to)
+  const interval=window.sonaStage?.sequences?.focus&&pair(18,6)
+  duration=rapid?.88:resume?1.18:interval?1.96:shower?1.72:direct?1.48:1.22+.22*extent(to)
   progress=elapsed=0
  }
  function advance(dt){
@@ -88,7 +90,6 @@ function createWeave({smooth,nib,ellipse,line}){
   if(progress===1)return false
   progress=Math.min(1,(elapsed+=dt)/duration)
   if(held)held.p=Math.min(1,held.p+dt/1.72)
-  if(leaving)return false
   const p=progress
   if(!direct&&!shower){
    // Run each score's own entrance and rewind the departing drawing.
@@ -135,7 +136,7 @@ function createWeave({smooth,nib,ellipse,line}){
  }
  function capture(id){
   buffer=null
-  if(progress===1||leaving||!direct&&!shower)return
+  if(progress===1||!direct&&!shower)return
   if(id===source)buffer=start
   if(id===target)buffer=end
  }
@@ -225,7 +226,7 @@ function createWeave({smooth,nib,ellipse,line}){
  }
  // Keep the last visible contours until the next drawing has taken shape.
  function remainingInk(){
-  return 1-smooth(leaving?progress:progress/.74)
+  return 1-smooth(progress/.74)
  }
  function draw(){
   buffer=null
