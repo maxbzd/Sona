@@ -47,21 +47,24 @@ bool preview(const CLSID& png){
         page=i<66?Welcome:i<126?Installing:Finished;
         progress=std::clamp((i-66)*1000/59,0,1000);
         desktop=i>=33;
+        completedAt=126/30.;
         Bitmap bmp(px(W),px(H),PixelFormat32bppPARGB);
         {
             Graphics g(&bmp);
             paint(g,i/30.);
-            auto button=[&](int id,float x,float y,float w,float h,int enter,int leave,bool pressed) {
+            auto button=[&](int id,float x,float y,float w,float h,int enter,int leave,float down) {
                 auto state=g.Save();
                 g.TranslateTransform(x,y);
                 float hover=std::clamp(std::min((i-enter)/4.f,(leave-i)/5.f),0.f,1.f);
-                buttonFace(g,id,actionTitle(),w,h,1-(1-hover)*(1-hover),pressed,false);
+                buttonFace(g,id,actionTitle(),w,h,easeOut(hover),down,false,easeOut((i-33)/5.7f));
                 g.Restore(state);
             };
             if(page!=Installing){
                 button(Cancel,W-51,11,38,38,200,200,false);
-                button(Next,126,345,292,60,page==Welcome?51:163,183,i==64||i==65);
-                if(page==Welcome)button(Option,154,303,236,38,18,42,false);
+                button(Next,126,345,292,60,page==Welcome?51:163,183,
+                       page==Welcome?easeOut((i-62)/2.46f):0);
+                if(page==Welcome)button(Option,154,303,236,38,18,42,
+                                       i<33?easeOut((i-30)/2.46f):1-easeOut((i-33)/5.25f));
             }
         }
         wchar_t name[80];

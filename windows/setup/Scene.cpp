@@ -23,6 +23,7 @@ HWND surface,action,option,closeButton,proceed,cancel;
 ULONG_PTR token;
 Bitmap* canvas;
 ULONGLONG started;
+double completedAt=-1;
 Page page;
 bool ru,desktop,existingLink,upgrade,waiting,launch,motion,registered;
 int progress;
@@ -57,6 +58,23 @@ void text(Graphics& g,const wchar_t* str,float x,float y,float w,float h,float s
     format.SetLineAlignment(StringAlignmentCenter);
     format.SetFormatFlags(StringFormatFlagsNoWrap);
     g.DrawString(str,-1,&face,RectF(x,y,w,h),&format,&brush);
+}
+float smooth(float v){
+    v=std::clamp(v,0.f,1.f);
+    return v*v*(3-2*v);
+}
+// Both ticks travel at a continuous speed through their corner.
+void check(Graphics& g,Pen& pen,PointF a,PointF b,PointF c,float amount) {
+    if(amount<=0)return;
+    pen.SetLineCap(LineCapRound,LineCapRound,DashCapRound);
+    const float one=std::hypot(b.X-a.X,b.Y-a.Y);
+    const float two=std::hypot(c.X-b.X,c.Y-b.Y);
+    const float distance=amount*(one+two);
+    auto end=[](PointF start,PointF finish,float u){
+        return PointF(start.X+u*(finish.X-start.X),start.Y+u*(finish.Y-start.Y));
+    };
+    g.DrawLine(&pen,a,end(a,b,std::min(1.f,distance/one)));
+    if(distance>one)g.DrawLine(&pen,b,end(b,c,(distance-one)/two));
 }
 void emblem(Graphics& g,double t){
     auto saved=g.Save();
@@ -97,7 +115,7 @@ void emblem(Graphics& g,double t){
         SolidBrush shadow(Color(21,0,0,0));
         g.FillEllipse(&shadow,-radius,-radius,2*radius,2*radius);
     }
-    SolidBrush black(grey(3));
+    SolidBrush black(grey(0));
     g.FillEllipse(&black,-47,-47,94,94);
     Pen thin(grey(69),1.f);
     g.DrawEllipse(&thin,-47,-47,94,94);
@@ -105,20 +123,31 @@ void emblem(Graphics& g,double t){
         Pen arc(grey(250),1.8f);
         g.DrawArc(&arc,RectF(-47,-47,94,94),-90.f,progress*.36f);
     }
-    if(page==Finished) {
-        Pen p(grey(244),2.3f);
-        p.SetLineCap(LineCapRound,LineCapRound,DashCapRound);
-        g.DrawLine(&p,-16.f,0.f,-5.f,11.f);g.DrawLine(&p,-5.f,11.f,17.f,-12.f);
-    } else {
-        g.TranslateTransform(-29.f,-29.f);
-        g.ScaleTransform(.90625f,.90625f);
-        Pen p(grey(248),3.45f);
+    // Start from the completed progress ring. The main action remains
+    // available immediately, even before the tick finishes drawing.
+    float done=page!=Finished?0.f:completedAt<0?1.f:float(t-completedAt);
+    float gone=smooth(done/.18f);
+    if(page==Finished&&done<.34f){
+        Pen fade(grey(250-int(181*smooth(done/.34f))),1.8f-.8f*smooth(done/.34f));
+        g.DrawEllipse(&fade,-47,-47,94,94);
+    }
+    if(gone<1) {
+        auto logo=g.Save();
+        float scale=.90625f*(1-.09f*gone);
+        g.TranslateTransform(-32*scale,-32*scale);
+        g.ScaleTransform(scale,scale);
+        Pen p(grey(int(248*(1-gone))),3.45f);
         p.SetLineCap(LineCapRound,LineCapRound,DashCapRound);
         PointF mark[]={{48,14},{27,5},{9,24},{22,32},{29,36},{39,28},{45,33},{56,42},{36,60},{16,50}};
         g.DrawBeziers(&p,mark,10);
-        p.SetColor(grey(187));
+        p.SetColor(grey(int(187*(1-gone))));
         g.DrawBezier(&p,12,39,24,50,34,33,42,40);
         g.DrawBezier(&p,22,24,30,31,40,14,52,25);
+        g.Restore(logo);
+    }
+    if(page==Finished){
+        Pen p(grey(244),2.3f);
+        check(g,p,{-16,0},{-5,11},{17,-12},smooth((done-.11f)/.31f));
     }
     g.Restore(saved);
 }
@@ -168,49 +197,70 @@ void paint(Graphics& g,double t,bool wavesOnly=false) {
 }
 // Animate only the changed control. The engraving, text and neighbouring
 // controls never need to be repainted just because the pointer crossed one.
-struct Hover {
-    float level=0,from=0;
-    bool inside=false;
+float easeOut(float t){
+    float r=1-std::clamp(t,0.f,1.f);
+    return 1-r*r*r;
+}
+struct Tween {
+    float level=0,from=0,target=0;
     ULONGLONG start=0;
-    void change(HWND h,bool entered){
-        if(inside==entered)return;
-        inside=entered;
-        from=level;
+    float duration=1;
+    void set(bool on){level=from=target=on?1.f:0.f;}
+    void change(HWND h,bool on,float ms){
+        if(on==(target==1))return;
+        if(!motion){set(on);InvalidateRect(h,nullptr,FALSE);return;}
+        from=level;target=on?1.f:0.f;
+        duration=ms;
         start=GetTickCount64();
-        if(motion)SetTimer(h,41,15,nullptr);
-        else {level=entered?1.f:0.f;InvalidateRect(h,nullptr,FALSE);}
+        if(!SetTimer(h,41,15,nullptr)){set(on);InvalidateRect(h,nullptr,FALSE);}
     }
+    bool advance(ULONGLONG now){
+        if(level==target)return false;
+        const float t=float(now-start)/duration;
+        level=t>=1?target:from+(target-from)*easeOut(t);
+        return level!=target;
+    }
+};
+struct Feedback {
+    Tween hover,press,tick;
     void frame(HWND h){
-        float t=std::min(1.f,float(GetTickCount64()-start)/(inside?115.f:155.f));
-        float to=inside?1.f:0.f;
-        level=to+(from-to)*(1.f-t)*(1.f-t);
-        if(t>=1)KillTimer(h,41);
+        const auto now=GetTickCount64();
+        bool active=hover.advance(now);
+        active|=press.advance(now);
+        active|=tick.advance(now);
+        if(!active)KillTimer(h,41);
         InvalidateRect(h,nullptr,FALSE);
     }
 } feedback[3];
-Hover& feedbackFor(HWND h) { return feedback[h==action?0:h==option?1:2]; }
-void buttonFace(Graphics& g,int id,const wchar_t* label,float w,float h,float hot,bool pressed,bool focus) {
+Feedback& feedbackFor(HWND h) { return feedback[h==action?0:h==option?1:2]; }
+void buttonFace(Graphics& g,int id,const wchar_t* label,float w,float h,float hot,float down,bool focus,float tick) {
     if(id==Next) {
         if(focus)pill(g,grey(134),0,0,w,h);
         pill(g,grey(0),1.5f,1.5f,w-3,h-3);
-        pill(g,grey(pressed?192:249-int(21*hot)),4,4,w-8,h-8);
+        // Inset the face, never the click target or its text.
+        float dx=4+3*down,dy=4+down;
+        pill(g,grey(249-int(21*hot+34*down)),dx,dy,w-2*dx,h-2*dy);
         text(g,label,0,-.5f,w,h,16,grey(7),true);
     } else if(id==Cancel) {
-        if(hot||focus)pill(g,grey(focus?35:int(35*hot)),0,0,w,h);
+        if(hot||down||focus)pill(g,grey((focus?35:int(35*hot))+int(18*down)),0,0,w,h);
         Pen pen(grey(187+int(63*hot)),1.4f);
-        g.DrawLine(&pen,w/2-6,h/2-6,w/2+6,h/2+6);
-        g.DrawLine(&pen,w/2+6,h/2-6,w/2-6,h/2+6);
+        float d=6-down;
+        g.DrawLine(&pen,w/2-d,h/2-d,w/2+d,h/2+d);
+        g.DrawLine(&pen,w/2-d,h/2+d,w/2+d,h/2-d);
     } else {
-        if(hot||focus)pill(g,grey(focus?25:int(25*hot)),0,0,w,h);
-        float shift=ru?25:39;
-        Pen p(grey(172+int(78*hot)),1.15f);
-        g.DrawRectangle(&p,shift,h*.5f-7,14.f,14.f);
-        if(desktop) {
-            p.SetWidth(1.6f);p.SetColor(grey(250));
-            g.DrawLine(&p,shift+3,h*.5f,shift+6,h*.5f+3);
-            g.DrawLine(&p,shift+6,h*.5f+3,shift+11,h*.5f-3);
-        }
-        text(g,tr(L"Ярлык на рабочем столе",L"Desktop shortcut"),shift+24,0,w-shift-26,h,14,grey(210),false,StringAlignmentNear);
+        if(hot||down||focus)pill(g,grey((focus?25:int(25*hot))+int(12*down)),0,0,w,h);
+        const auto caption=tr(L"Ярлык на рабочем столе",L"Desktop shortcut");
+        Font face(L"Segoe UI",14,FontStyleRegular,UnitPixel);
+        RectF size;
+        g.MeasureString(caption,-1,&face,PointF{},&size);
+        float shift=std::max(4.f,std::floor((w-size.Width-23)/2));
+        float cy=h*.5f;
+        Pen p(grey(174+int(76*std::max(hot,tick))),1.2f);
+        p.SetLineJoin(LineJoinRound);
+        g.DrawRectangle(&p,shift+down,cy-7+down,14-2*down,14-2*down);
+        p.SetWidth(1.6f);p.SetColor(grey(250));
+        check(g,p,{shift+3,cy},{shift+6,cy+3},{shift+11,cy-3},tick);
+        text(g,caption,shift+23,0,w-shift-24,h,14,grey(210+int(hot*28)),false,StringAlignmentNear);
     }
 }
 void drawButton(const DRAWITEMSTRUCT& item){
@@ -222,12 +272,12 @@ void drawButton(const DRAWITEMSTRUCT& item){
     g.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
     g.ScaleTransform(s,s);
     float w=width/s,h=height/s;
-    float hot=feedbackFor(item.hwndItem).level;
-    bool pressed=item.itemState&ODS_SELECTED;
+    const auto& ui=feedbackFor(item.hwndItem);
+    float down=motion?ui.press.level:float(!!(item.itemState&ODS_SELECTED));
     bool focus=(item.itemState&ODS_FOCUS)&&!(item.itemState&ODS_NOFOCUSRECT);
     wchar_t label[160];
     GetWindowTextW(item.hwndItem,label,160);
-    buttonFace(g,item.CtlID,label,w,h,hot,pressed,focus);
+    buttonFace(g,item.CtlID,label,w,h,ui.hover.level,down,focus,ui.tick.level);
     Graphics target(item.hDC);
     target.DrawImage(&buffer,0,0,width,height);
 }
@@ -267,16 +317,21 @@ LRESULT CALLBACK keyProc(HWND h,UINT m,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR){
         PostMessageW(w==VK_ESCAPE?closeButton:h,BM_CLICK,0,0);
         return 0;
     }
-    auto& hover=feedbackFor(h);
-    if(m==WM_MOUSEMOVE&&!hover.inside){
+    auto& ui=feedbackFor(h);
+    if(m==WM_MOUSEMOVE&&ui.hover.target==0){
         TRACKMOUSEEVENT tracking={sizeof(TRACKMOUSEEVENT),TME_LEAVE,h,0};
-        if(TrackMouseEvent(&tracking))hover.change(h,true);
+        if(TrackMouseEvent(&tracking))ui.hover.change(h,true,145);
     }
-    if(m==WM_MOUSELEAVE)hover.change(h,false);
-    if(m==WM_TIMER && w==41){hover.frame(h);return 0;}
+    if(m==WM_MOUSELEAVE)ui.hover.change(h,false,190);
+    if(m==WM_LBUTTONDOWN||m==WM_LBUTTONDBLCLK||(m==WM_KEYDOWN&&w==VK_SPACE))
+        ui.press.change(h,true,82);
+    if(m==WM_LBUTTONUP||m==WM_CANCELMODE||m==WM_CAPTURECHANGED||m==WM_KILLFOCUS||(m==WM_KEYUP&&w==VK_SPACE))
+        ui.press.change(h,false,175);
+    if(m==WM_TIMER && w==41){ui.frame(h);return 0;}
     if((m==WM_SHOWWINDOW&&!w)||m==WM_NCDESTROY){
         KillTimer(h,41);
-        hover=Hover{};
+        ui=Feedback{};
+        if(h==option)ui.tick.set(desktop);
     }
     if(m==WM_NCDESTROY)RemoveWindowSubclass(h,keyProc,1);
     return DefSubclassProc(h,m,w,l);
@@ -318,6 +373,7 @@ LRESULT CALLBACK procedure(HWND h,UINT msg,WPARAM w,LPARAM l){
             if(HIWORD(w)!=BN_CLICKED||page==Installing)return 0;
             if(LOWORD(w)==Option && page==Welcome && !existingLink && !waiting){
                 desktop=!desktop;
+                feedbackFor(option).tick.change(option,desktop,desktop?190.f:135.f);
                 shortcutLabel();return 0;
             }
             if(LOWORD(w)==Next){
@@ -384,6 +440,7 @@ API OpenScene(HWND owner,HWND next,HWND back,int russian,int updating,int shortc
     option=button(Option,154,303,236,38);
     closeButton=button(Cancel,W-51,11,38,38);
     if(!action||!option||!closeButton)return 0;
+    feedbackFor(option).tick.set(desktop);
     SetWindowRgn(owner,CreateRoundRectRgn(0,0,r.right+1,r.bottom+1,px(36),px(36)),TRUE);
     if(motion)SetTimer(surface,1,30,nullptr);
     return 1;
@@ -392,6 +449,8 @@ API PageScene(int number) {
     if(!surface)return 0;
     KillTimer(surface,2);
     if(number==-2){SetTimer(surface,2,450,nullptr);return 1;}
+    if(number==Finished && page!=Finished)
+        completedAt=motion?(GetTickCount64()-started)/1000.:-1.;
     page=static_cast<Page>(number);
     SetWindowPos(surface,HWND_TOP,0,0,0,0,SWP_NOACTIVATE|SWP_NOMOVE|SWP_NOSIZE|SWP_SHOWWINDOW);
     labels();
