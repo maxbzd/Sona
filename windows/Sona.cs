@@ -96,6 +96,34 @@ namespace Sona {
             Shown+=TestWindow;
 #endif
         }
+        bool presented;
+        protected override void SetVisibleCore(bool value) {
+            if (!value || presented) {
+                base.SetVisibleCore(value);
+                return;
+            }
+            presented=true;
+            // On a fresh profile DWM can expose an unpainted white client
+            // area before Shown. Commit the native cover in the same call
+            // that shows the form, before loading WebView2. Restores, tray
+            // activations and the mini-player use ordinary window behaviour.
+            const int cloak = 13; // DWMWA_CLOAK
+            var window = IsHandleCreated ? Handle : IntPtr.Zero;
+            int hold=1;
+            bool buffered=window!=IntPtr.Zero && DwmSetWindowAttribute(window,cloak,ref hold,4)==0;
+            try {
+                base.SetVisibleCore(true);
+                if (!IsDisposed && Visible) {
+                    Update();
+                    opening?.Update();
+                }
+            } finally {
+                if(buffered){
+                    hold=0;
+                    DwmSetWindowAttribute(window,cloak,ref hold,4);
+                }
+            }
+        }
         protected override void OnHandleCreated(EventArgs e) {
             base.OnHandleCreated(e);
             int dark = 1;

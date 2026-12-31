@@ -11,6 +11,14 @@ public static class SonaWizard {
   [DllImport("user32.dll")] static extern bool EnumWindows(Visitor callback,IntPtr data);
   [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr parent,IntPtr after,string name,string title);
   [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hwnd);
+  [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr hwnd,int key,out int value,int size);
+  [DllImport("dwmapi.dll")] static extern int DwmFlush();
+  public static bool Presented(IntPtr hwnd) {
+    int hidden;
+    if(!IsWindowVisible(hwnd))return false;
+    return DwmGetWindowAttribute(hwnd,14,out hidden,4)!=0 || hidden==0;
+  }
+  public static void Sync(){DwmFlush();}
   [DllImport("user32.dll")] public static extern IntPtr GetDlgItem(IntPtr hwnd,int id);
   [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr hwnd,uint message,IntPtr wp,IntPtr lp);
   [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr hwnd,int message,IntPtr wp,StringBuilder lp);
@@ -158,14 +166,20 @@ $exe=(Get-Item "$place/Sona.exe").FullName
 $player=$null
 $firstWindow=$null
 $firstInk=$null
+$blankWhite=0
 $frames=0
 while ($timer.Elapsed.TotalSeconds -lt 36) {
   if (!$player) { $player=Get-Process Sona -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe } | Select-Object -First 1 }
   if ($player) {
     $player.Refresh()
     $window=$player.MainWindowHandle
-    if ($window -and [SonaWizard]::IsWindowVisible($window)) {
-      if ($null -eq $firstWindow) { $firstWindow=$timer.ElapsedMilliseconds }
+    if ($window -and [SonaWizard]::Presented($window)) {
+      if ($null -eq $firstWindow) {
+        $firstWindow=$timer.ElapsedMilliseconds
+        # CopyFromScreen must see the window submitted to DWM, not the
+        # desktop underneath while the wizard hands off to the player.
+        [SonaWizard]::Sync()
+      }
       # Only sample the centre of this job's installed app. Check the first
       # visible stroke as well as creation of the native window.
       if (($null -eq $firstInk) -or ($timer.ElapsedMilliseconds -lt ($firstInk+930))) {
@@ -176,14 +190,21 @@ while ($timer.Elapsed.TotalSeconds -lt 36) {
           $graphics=[Drawing.Graphics]::FromImage($bitmap)
           try {
             $graphics.CopyFromScreen([int](($r[0]+$r[2])/2)-143,[int](($r[1]+$r[3])/2)-88,0,0,$bitmap.Size)
-            if ($null -eq $firstInk) {
+            $corners=@($bitmap.GetPixel(5,5).R,$bitmap.GetPixel(280,5).R,
+                       $bitmap.GetPixel(5,170).R,$bitmap.GetPixel(280,170).R)
+            if (($corners | Measure-Object -Minimum).Minimum -ge 235 -and $bitmap.GetPixel(143,88).R -ge 235) {
+              $blankWhite++
+            }
+            if ($null -eq $firstInk -and ($corners | Measure-Object -Maximum).Maximum -lt 35) {
+              $ink=0
               for ($y=52; $y -lt 140 -and $null -eq $firstInk; $y+=2) {
                 for ($x=65; $x -lt 220; $x+=2) {
-                  if ($bitmap.GetPixel($x,$y).R -gt 50) { $firstInk=$stamp; break }
+                  if ($bitmap.GetPixel($x,$y).R -gt 50) { $ink++ }
+                  if ($ink -ge 12) { $firstInk=$stamp; break }
                 }
               }
             }
-            if ($null -ne $firstInk) {
+            if ($null -ne $firstInk -or $frames -lt 6) {
               $bitmap.Save("$photos/open-$('{0:d5}' -f $stamp).png",[Drawing.Imaging.ImageFormat]::Png)
               $frames++
             }
@@ -199,6 +220,8 @@ if (!$player -or $player.MainWindowTitle -notlike 'Sona · *') { throw 'Open did
 $titleTime=$timer.ElapsedMilliseconds
 $visibleTime=Wait-Transport $player $timer 'cold-transport'
 Write-Output "::notice::Cold open on fresh system. Window by $firstWindow ms, first ink by $firstInk ms, title by $titleTime ms, Play visible by $visibleTime ms. Captured $frames poses."
+if ($null -eq $firstInk) { throw 'No light logo on a black launch surface' }
+if ($blankWhite -gt 0) { throw "Saw $blankWhite white frame(s) at launch" }
 # Closing the window and starting the app again must bring the hidden player
 # back instead of creating a second profile or leaving an orphan process.
 $handle=$player.MainWindowHandle
