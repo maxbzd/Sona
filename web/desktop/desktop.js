@@ -157,6 +157,15 @@
         {duration:240,easing:'ease-out',fill:'forwards'})
       fade.finished.then(()=>previous.remove(),()=>previous.remove())
     }
+    function describe(description){
+      if(note.textContent===description)return
+      note.textContent=description
+      if(note.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches){
+        note.getAnimations().forEach(animation=>animation.cancel())
+        note.animate([{opacity:.46,translate:'0 2px'},{opacity:1,translate:'0 0'}],
+          {duration:240,easing:'cubic-bezier(.18,.8,.24,1)'})
+      }
+    }
     function select(view){
       const mac=root.dataset.os==='mac'
       const descriptions={
@@ -180,13 +189,13 @@
         if(ticket!==revision)return
         show(item)
         stage.dataset.view=view
-        note.textContent=description
+        describe(description)
       }
       item.onerror=()=>{
         if(ticket!==revision)return
         shot.replaceChildren()
         stage.dataset.view='missing'
-        note.textContent=description
+        describe(description)
       }
       item.src=file
     }
