@@ -504,38 +504,80 @@ final class QuickPanel: NSPanel {
         reveal(from: target.midX - x)
         watch(anchor)
     }
-    // Grow from the menu-bar item, even when the panel has been clamped at
-    // a screen edge. The frame and all hit targets stay at their final size.
+    // Keep the real window and its hit targets still. A second click during
+    // dismissal reverses the visible pose instead of replaying the entrance.
+    private var closing: UUID?
+    private var folded = CATransform3DIdentity
+    var presented: Bool { isVisible && closing == nil }
+
+    private func animate(_ layer: CALayer, from start: CATransform3D, opacity: Float, entering: Bool) {
+        let scale = CABasicAnimation(keyPath: "transform")
+        scale.fromValue = NSValue(caTransform3D: start)
+        scale.toValue = NSValue(caTransform3D: entering ? CATransform3DIdentity : folded)
+        scale.duration = entering ? (isWidget ? 0.2 : 0.26) : 0.14
+        scale.timingFunction = entering ? CAMediaTimingFunction(controlPoints: 0.18,0.8,0.24,1) :
+            CAMediaTimingFunction(controlPoints: 0.32,0,0.75,0.54)
+        let fade = CABasicAnimation(keyPath: "opacity")
+        fade.fromValue = opacity
+        fade.toValue = entering ? 1 : 0
+        fade.duration = entering ? (isWidget ? 0.14 : 0.17) : 0.14
+        fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        if !entering {
+            // Stay invisible until AppKit has taken the window off screen.
+            for animation in [fade, scale] {
+                animation.isRemovedOnCompletion = false
+                animation.fillMode = .forwards
+            }
+        }
+        layer.add(scale, forKey: "expand")
+        layer.add(fade, forKey: "fade")
+    }
+
     private func reveal(from x: CGFloat? = nil) {
-        if Identity.motion, !isVisible, let host = contentView, let layer = host.layer {
+        let reversing = closing != nil
+        closing = nil
+        ignoresMouseEvents = false
+        if Identity.motion, !isVisible || reversing, let host = contentView, let layer = host.layer {
+            let pose = reversing ? layer.presentation() : nil
             let inset: CGFloat = isWidget ? 0.025 : 0.055
             let pivot = CGPoint(x: x ?? size.width/2, y: isWidget ? size.height/2 :
                                 (host.isFlipped ? 0 : size.height))
-            var initial = CATransform3DMakeScale(1-inset,1-inset,1)
-            initial.m41 = inset * (pivot.x - layer.anchorPoint.x * size.width)
-            initial.m42 = inset * (pivot.y - layer.anchorPoint.y * size.height)
-            let expand = CABasicAnimation(keyPath: "transform")
-            expand.fromValue = NSValue(caTransform3D: initial)
-            expand.toValue = NSValue(caTransform3D: CATransform3DIdentity)
-            expand.duration = isWidget ? 0.2 : 0.26
-            expand.timingFunction = CAMediaTimingFunction(controlPoints: 0.18,0.8,0.24,1)
-            let fade = CABasicAnimation(keyPath: "opacity")
-            fade.fromValue = 0
-            fade.toValue = 1
-            fade.duration = isWidget ? 0.14 : 0.17
-            fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
-            layer.add(expand, forKey: "expand")
-            layer.add(fade, forKey: "fade")
+            folded = CATransform3DMakeScale(1-inset,1-inset,1)
+            folded.m41 = inset * (pivot.x - layer.anchorPoint.x * size.width)
+            folded.m42 = inset * (pivot.y - layer.anchorPoint.y * size.height)
+            animate(layer, from: pose?.transform ?? folded, opacity: pose?.opacity ?? 0, entering: true)
+        } else if reversing {
+            clearMotion()
         }
         orderFrontRegardless()
     }
+
+    // Outside clicks, Escape and a second status click can fade the menu.
+    // Actions that open another surface hand it the space immediately.
+    func foldMenu() {
+        guard presented, !isWidget else { return }
+        guard Identity.motion, let layer = contentView?.layer else { dismiss(); return }
+        stopWatching()
+        ignoresMouseEvents = true
+        let id = UUID()
+        closing = id
+        let pose = layer.presentation() ?? layer
+        CATransaction.begin()
+        CATransaction.setCompletionBlock { [weak self] in
+            guard let self, self.closing == id else { return }
+            self.dismiss()
+        }
+        animate(layer, from: pose.transform, opacity: pose.opacity, entering: false)
+        CATransaction.commit()
+    }
+
     private func watch(_ anchor: NSWindow) {
         stopWatching()
         let clicks: NSEvent.EventTypeMask = [.leftMouseDown,.rightMouseDown,.otherMouseDown]
         // Clicks only, never keys typed in other applications.
-        outside = NSEvent.addGlobalMonitorForEvents(matching: clicks) { [weak self] _ in self?.dismiss() }
+        outside = NSEvent.addGlobalMonitorForEvents(matching: clicks) { [weak self] _ in self?.foldMenu() }
         inside = NSEvent.addLocalMonitorForEvents(matching: clicks) { [weak self, weak anchor] event in
-            if let panel = self, event.window !== panel, event.window !== anchor { panel.dismiss() }
+            if let panel = self, event.window !== panel, event.window !== anchor { panel.foldMenu() }
             return event
         }
     }
@@ -554,8 +596,13 @@ final class QuickPanel: NSPanel {
         if isWidget && isVisible {
             UserDefaults.standard.set(NSStringFromRect(frame), forKey:positionKey)
         }
+        closing = nil
         stopWatching()
         orderOut(nil)
+        ignoresMouseEvents = false
+        clearMotion()
+    }
+    private func clearMotion() {
         contentView?.layer?.removeAnimation(forKey: "expand")
         contentView?.layer?.removeAnimation(forKey: "fade")
     }
@@ -564,6 +611,6 @@ final class QuickPanel: NSPanel {
         if let token = outside { NSEvent.removeMonitor(token); outside = nil }
     }
     override func cancelOperation(_ sender: Any?) {
-        if !isWidget { dismiss() }
+        if !isWidget { foldMenu() }
     }
 }

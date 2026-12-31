@@ -115,6 +115,21 @@ extension Sona {
             guard let content = panel.contentView, let slider = findLevel(content) else { throw Failure.test("missing volume strip") }
             try verify(slider.isEnabled && slider.integerValue == 62 && slider.bounds.width > 140,"volume strip layout")
             try png(content,"quick")
+            let stableFrame = panel.frame
+            togglePanel()
+            try verify(!panel.presented && panel.inside == nil && panel.outside == nil &&
+                       (!panel.isVisible || panel.ignoresMouseEvents), "closing menu consumed a click")
+            try await pauseFor(50)
+            togglePanel()
+            try await pauseFor(360)
+            try verify(panel.presented && panel.inside != nil && panel.outside != nil &&
+                       !panel.ignoresMouseEvents && panel.frame == stableFrame, "interrupted menu dismissal")
+            panel.cancelOperation(nil)
+            try await until("Escape and release monitors") {
+                !panel.isVisible && panel.inside == nil && panel.outside == nil
+            }
+            togglePanel()
+            try await until("menu reappeared"){ panel.presented && !panel.ignoresMouseEvents }
             for step in [0,100,43] {
                 slider.doubleValue = Double(step)
                 try verify(slider.sendAction(slider.action, to:slider.target),"slider action")
@@ -156,6 +171,7 @@ extension Sona {
             try await until("widget volume"){ model.volume == 32 }
             try await js("level===0.32")
             togglePanel()
+            try await until("hide menu over widget"){ !panel.isVisible }
             try verify(model.pinned && first.isVisible && first.frame == placed && !panel.isVisible && panel.inside == nil,
                        "menu dismissal displaced widget")
             act("hold")
@@ -195,7 +211,7 @@ extension Sona {
             try await until("offline retry"){ model.ready && !model.playing && welcome == nil }
             try verify(localEntry, "network failure should use the bundled player")
             try await js("typeof selectMode==='function' && !playing")
-            print("PASS WKWebView launch \(milliseconds) ms, timer, mode, volume, 528 Hz, mini, pin, independent widget, click, wheel, trackpad, modal, pause, reopen, retry, position, offline fallback.")
+            print("PASS WKWebView launch \(milliseconds) ms, timer, mode, volume, 528 Hz, menu reversal, mini, pin, independent widget, click, wheel, trackpad, modal, pause, reopen, retry, position, offline fallback.")
             exit(0)
         } catch {
             print("FAIL \(error)")

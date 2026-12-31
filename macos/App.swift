@@ -301,7 +301,7 @@ final class Sona: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
     }
     @objc func togglePanel() {
         guard let button = status.button else { return }
-        if panel.isVisible { panel.dismiss() } else { panel.show(from: button) }
+        if panel.presented { panel.foldMenu() } else { panel.show(from: button) }
     }
     func act(_ command: String) {
         switch command {
