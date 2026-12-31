@@ -6,6 +6,11 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from io import BytesIO
 from pathlib import Path
 
+if __package__:
+    from .player_source import DESIGN, browser_source
+else:
+    from player_source import DESIGN, browser_source
+
 WEB = Path(__file__).resolve().parents[1] / 'web'
 
 
@@ -16,6 +21,8 @@ class PlayerHandler(SimpleHTTPRequestHandler):
             path /= 'index.html'
         if path.suffix in {'.js','.mjs','.html','.css','.svg','.json'} and path.is_file():
             self._vary = True
+            script = path.suffix == '.js' and path.parent == DESIGN
+            compress = False
             for part in self.headers.get('Accept-Encoding', '').lower().split(','):
                 name, _, params = part.strip().partition(';')
                 if name != 'gzip':
@@ -26,10 +33,16 @@ class PlayerHandler(SimpleHTTPRequestHandler):
                             break
                     except ValueError:
                         break
-                payload = gzip.compress(path.read_bytes(), compresslevel=5, mtime=0)
+                compress = True
+                break
+            if compress or script:
+                payload = browser_source(path).encode() if script else path.read_bytes()
+                if compress:
+                    payload = gzip.compress(payload, compresslevel=5, mtime=0)
                 self.send_response(200)
                 self.send_header('Content-Type', self.guess_type(str(path)))
-                self.send_header('Content-Encoding', 'gzip')
+                if compress:
+                    self.send_header('Content-Encoding', 'gzip')
                 self.send_header('Content-Length', str(len(payload)))
                 self.end_headers()
                 return BytesIO(payload)

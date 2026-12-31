@@ -10,6 +10,7 @@ on:
       - 'tools/build_pages.py'
       - 'tools/pages-tree.sh'
       - 'tools/pack-player.py'
+      - 'tools/player_source.py'
       - '.github/workflows/pages.yml'
   workflow_dispatch:
 

@@ -21,6 +21,7 @@ jobs:
             /windows/
             /tools/build_pages.py
             /tools/pack-player.py
+            /tools/player_source.py
             /web/design/*.html
             /web/design/*.css
             /web/design/*.svg

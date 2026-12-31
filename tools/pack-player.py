@@ -3,6 +3,8 @@ from base64 import b64encode
 from pathlib import Path
 import re
 
+from player_source import browser_source
+
 web = Path(__file__).resolve().parents[1] / 'web'
 design = web / 'design'
 studio = web / 'studio'
@@ -18,7 +20,7 @@ def data_url(path, mime):
 def inline(match):
     path = (design / match[1].split('?')[0]).resolve()
     path.relative_to(web)
-    source = path.read_text(encoding='utf-8')
+    source = browser_source(path)
     if path.suffix == '.css':
         if path.name == 'base.css':
             source = source.replace('../studio/Manrope.woff2', data_url(studio / 'Manrope.woff2', 'font/woff2'))

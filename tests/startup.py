@@ -1,4 +1,5 @@
 """Guard cold page size and check lazy tables on the actual player."""
+import shutil
 import sys
 from pathlib import Path
 from threading import Thread
@@ -12,7 +13,7 @@ speed = int(sys.argv[1]) if len(sys.argv) > 1 else 0
 with server(0, quiet=True) as httpd, sync_playwright() as pw:
     Thread(target=httpd.serve_forever, daemon=True).start()
     base = f'http://127.0.0.1:{httpd.server_port}'
-    browser = pw.chromium.launch(executable_path='/usr/bin/chromium',
+    browser = pw.chromium.launch(executable_path=shutil.which('google-chrome') or shutil.which('chromium'),
                                  args=['--no-sandbox', '--mute-audio', '--disable-gpu'])
     for route, legacy in [('design', False), ('studio', True)]:
         page = browser.new_page(reduced_motion='reduce')
