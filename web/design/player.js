@@ -390,10 +390,6 @@
   if(!back.hidden){e.preventDefault();back.click()}
  }
  $('#allModes').onclick=browseSounds
- shelf.onclick=e=>{
-  const b=shelf.getBoundingClientRect()
-  if(e.target===shelf&&(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom))shelf.close()
- }
  function step(dir){
   if(timed()||sequences.active||document.body.classList.contains('cinema'))return
   const i=sequence.indexOf(mainIndex())

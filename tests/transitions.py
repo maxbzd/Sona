@@ -1,11 +1,12 @@
 """Exercise every directed mode change in Chromium, including interrupted draws."""
+import shutil
 import sys
 
 from playwright.sync_api import sync_playwright
 
 url = sys.argv[1] if len(sys.argv) > 1 else 'http://localhost:3000/design/'
 with sync_playwright() as pw:
-    browser = pw.chromium.launch(executable_path='/usr/bin/chromium',
+    browser = pw.chromium.launch(executable_path=shutil.which('google-chrome') or shutil.which('chromium'),
                                  args=['--no-sandbox', '--mute-audio', '--disable-gpu'])
     page = browser.new_page(viewport={'width': 960, 'height': 640})
     errors = []

@@ -12,11 +12,20 @@ on:
       - 'tests/downloads.py'
       - 'tests/timer_ruler.py'
       - 'tests/render_bounds.py'
+      - 'tests/panel_layout.py'
+      - 'tests/transitions.py'
       - 'tests/shell_update.py'
       - 'tools/build_pages.py'
       - 'web/design/app/**'
       - 'tools/pack-player.py'
       - 'web/design/art.js'
+      - 'web/design/transitions.js'
+      - 'web/design/panels.js'
+      - 'web/design/player.js'
+      - 'web/design/player.css'
+      - 'web/design/base.css'
+      - 'web/design/sequences.js'
+      - 'web/design/sequences.css'
       - 'web/design/index.html'
       - 'web/design/interface.css'
       - 'web/design/room.js'
@@ -80,6 +89,8 @@ jobs:
           curl --retry-connrefused --retry 5 -fs -o /dev/null http://127.0.0.1:3070/design/start.html
           python3 tests/timer_ruler.py http://127.0.0.1:3070/design/start.html
           python3 tests/render_bounds.py http://127.0.0.1:3070/design/start.html
+          python3 tests/panel_layout.py http://127.0.0.1:3070/design/start.html
+          python3 tests/transitions.py http://127.0.0.1:3070/design/start.html
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -64,8 +64,53 @@ const panelMotion=(()=>{
    }
   }
  }
+ // On engines without a discrete top-layer exit, keep the actual sheet
+ // in the same position for the fade. No copy of its controls or canvases.
+ function retainForExit(box){
+  let release
+  function reset(){
+   clearTimeout(release)
+   box.inert=false
+   if(!box.open)delete box.dataset.present
+  }
+  box.addEventListener('beforetoggle',event=>{
+   if(event.newState==='open')reset()
+  })
+  const state=new MutationObserver(()=>{
+   if(box.open){
+    reset()
+    box.dataset.present=''
+   }else if(still||document.hidden)reset()
+   else{
+    box.inert=true
+    release=setTimeout(reset,190)
+   }
+  })
+  state.observe(box,{attributes:true,attributeFilter:['open']})
+ }
  for(const box of document.querySelectorAll('dialog')){
-  box.addEventListener('close',()=>{if(!box.open)stop(box)})
+  if(!CSS.supports('(transition-behavior:allow-discrete) and (overlay:auto)'))retainForExit(box)
+  // Releasing a press or a slider drag outside a sheet can send a click
+  // to the dialog itself. Only a gesture started on the backdrop dismisses.
+  function outside(event){
+   if(event.target!==box)return false
+   const {left,top,right,bottom}=box.getBoundingClientRect()
+   return event.clientX<left||event.clientX>right||event.clientY<top||event.clientY>bottom
+  }
+  let backdrop=false
+  box.addEventListener('pointerdown',event=>{
+   backdrop=event.isPrimary&&event.button===0&&outside(event)
+  },true)
+  box.addEventListener('pointercancel',()=>{backdrop=false})
+  box.onclick=event=>{
+   const dismiss=backdrop&&outside(event)
+   backdrop=false
+   if(dismiss)box.close()
+  }
+  box.addEventListener('close',()=>{
+   backdrop=false
+   if(!box.open)stop(box)
+  })
  }
  return {change,shift,run,stop}
 })()

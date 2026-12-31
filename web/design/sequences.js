@@ -223,7 +223,9 @@ const sequences=(()=>{
    })
    b.setAttribute('aria-pressed',current)
   }
-  grid.querySelector('[aria-pressed=true]').focus({preventScroll:true})
+  const selected=grid.querySelector('[aria-pressed=true]')
+  selected.focus({preventScroll:true})
+  selected.scrollIntoView({block:'nearest',behavior:'instant'})
  }
  function edit(plan,origin,focus=0){
   const root=page('Этапы',list)
@@ -251,9 +253,19 @@ const sequences=(()=>{
      if(store(saved.filter(v=>v!==origin)))list()
      return
     }
-    remove.dataset.confirm='yes';remove.textContent='Удалить?'
-    remove.onblur=()=>{delete remove.dataset.confirm;remove.innerHTML=trash}
+    // Safari doesn't focus a button tapped with a pointer. Give the
+    // confirmation a definite blur target so it can't stay armed.
+    remove.focus({preventScroll:true})
+    remove.dataset.confirm='yes'
+    remove.textContent='Удалить?'
+    remove.setAttribute('aria-label','Подтвердить удаление последовательности')
+    remove.onblur=()=>{
+     delete remove.dataset.confirm
+     remove.innerHTML=trash
+     remove.setAttribute('aria-label','Удалить последовательность')
+    }
    })
+   remove.className='removeSequence'
    const trash=remove.innerHTML
   }
   const save=button(footer,own?'Сохранить':'Сохранить копию',()=>{

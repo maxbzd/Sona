@@ -504,6 +504,7 @@ dialog:not(#collection)[data-panel=nature]{scroll-padding-bottom:84px}
 /* Reserve the final layout from the first paint. A single surface settles
    first, then the labels become legible together. Never retain input on exit. */
 dialog{--arrival:10px;overflow-anchor:none}
+dialog:not([open]),dialog:not([open])::backdrop{pointer-events:none}
 dialog>.head,dialog>.collectionHead,dialog>#content,dialog>#picks{transform-origin:50% 0}
 @media(max-width:560px){#collection{--arrival:22px}}
 @media(prefers-reduced-motion:no-preference){
@@ -517,11 +518,34 @@ dialog>.head,dialog>.collectionHead,dialog>#content,dialog>#picks{transform-orig
   body:not(.reduce) dialog{transition:opacity .16s ease,translate .18s var(--settle),display .18s allow-discrete,overlay .18s allow-discrete}
   body:not(.reduce) dialog::backdrop{transition:opacity .18s ease,display .18s allow-discrete,overlay .18s allow-discrete}
   body:not(.reduce) dialog[open],body:not(.reduce) dialog[open]::backdrop{animation:none;transition-duration:.26s;transition-timing-function:var(--enter)}
-  body:not(.reduce) dialog:not([open]){opacity:0;translate:0 7px;pointer-events:none}
-  body:not(.reduce) dialog:not([open])::backdrop{opacity:0;pointer-events:none}
+  body:not(.reduce) dialog:not([open]){opacity:0;translate:0 7px}
+  body:not(.reduce) dialog:not([open])::backdrop{opacity:0}
   @starting-style{
    body:not(.reduce) dialog[open]{opacity:0;translate:0 var(--arrival)}
    body:not(.reduce) dialog[open]::backdrop{opacity:0}
+  }
+ }
+ /* WebKit removes a modal and its backdrop from the top layer immediately.
+    Fade the same sheet in document space and fade a single stationary veil. */
+ @supports not ((transition-behavior:allow-discrete) and (overlay:auto)){
+  body:not(.reduce) dialog[data-present]{
+   display:block;z-index:11;transition:opacity .16s ease,translate .18s var(--settle)
+  }
+  body:not(.reduce) dialog:not([open]){opacity:0;translate:0 7px}
+  body:not(.reduce) :is(#collection,dialog:not(#collection))[open]::backdrop{
+   background:none;backdrop-filter:none;animation:none
+  }
+  body:not(.reduce)::after{
+   content:'';position:fixed;inset:0;pointer-events:none;z-index:10;
+   background:#000;opacity:0;transition:opacity .18s ease
+  }
+  body:not(.reduce):has(dialog[open])::after{opacity:.82;transition-duration:.26s}
+  body:not(.reduce):has(.timerMode[open])::after{opacity:.94}
+  @supports(transition-behavior:allow-discrete){
+   body:not(.reduce) dialog[open]{animation:none;transition-duration:.26s;transition-timing-function:var(--enter)}
+   @starting-style{
+    body:not(.reduce) dialog[open]{opacity:0;translate:0 var(--arrival)}
+   }
   }
  }
  @keyframes waveTouch{0%,100%{scale:1}42%{scale:1 1.24}}
