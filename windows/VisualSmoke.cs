@@ -3,6 +3,7 @@ using System;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -164,12 +165,31 @@ namespace Sona {
             Size=size;
             await Task.Delay(200);
         }
+        [DllImport("dwmapi.dll")]
+        static extern int DwmFlush();
+
+        static void CheckPlayInk(Bitmap frame, Surface button) {
+            // Test the presented pixels. A clickable child HWND can still
+            // show the player behind it if it missed the first composition.
+            var r=button.Bounds;
+            int light=0;
+            for(int y=r.Top;y<r.Bottom;y++)
+                for(int x=r.Left;x<r.Right;x++)
+                    if(frame.GetPixel(x,y).R>=180)light++;
+            if(light<r.Width*r.Height/3)throw new Exception("Incomplete play button in tray capture: "+light);
+        }
         async Task CheckFlyout(string name,bool interact) {
             var menu=tray.ContextMenuStrip;
             menu.Show(PointToScreen(new Point(25,45)));
             await Until(()=>card!=null && card.Visible && menu.Visible,"tray control surface");
+            DwmFlush();
+            Snap(menu,name+"-opening");
             await Task.Delay(190);
+            DwmFlush();
             Snap(menu,name);
+            var playButton=card.Controls.OfType<Surface>().Single(b=>b.Primary);
+            foreach(string state in new[]{name+"-opening",name})
+                using(var frame=new Bitmap(Path.Combine("visual",state+".png")))CheckPlayInk(frame,playButton);
             if(card.Location!=Point.Empty || card.Width!=menu.Width || menu.Height-card.Height!=1)
                 throw new Exception($"Tray clipped: {card.Bounds} in {menu.ClientRectangle}");
             if(interact) {

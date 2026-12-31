@@ -5,7 +5,7 @@ namespace Sona {
     sealed partial class Player {
         sealed class MenuColors : ProfessionalColorTable {
             static readonly Color line=Color.FromArgb(53,53,53);
-            public override Color ToolStripDropDownBackground => Color.FromArgb(20,20,20);
+            public override Color ToolStripDropDownBackground => Color.Black;
             public override Color MenuBorder => line;
             public override Color MenuItemBorder => MenuItemSelected;
             public override Color MenuItemSelected => Color.FromArgb(49,49,49);

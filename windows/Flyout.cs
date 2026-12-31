@@ -38,7 +38,7 @@ namespace Sona {
                     old?.Dispose();
                 }
             };
-            popup.Opened+=(_,e)=>card.SelectFirst();
+            popup.Opened+=(_,e)=>card.Present();
             popup.PreviewKeyDown+=(_,e)=>{if(e.KeyCode==Keys.Tab)e.IsInputKey=true;};
             return popup;
         }
@@ -94,7 +94,16 @@ namespace Sona {
                     if(e.KeyCode==Keys.Tab || e.KeyCode==Keys.Right || e.KeyCode==Keys.Left)e.IsInputKey=true;
                 };
             }
-            public void SelectFirst(){if(listen.Enabled)listen.Focus();else show.Focus();}
+            public void Present() {
+                if(listen.Enabled)listen.Focus();else show.Focus();
+                // A ToolStrip host clips its native child windows. With a
+                // busy WebView behind it, WM_PAINT for the buttons may lose
+                // the first frame to the parent's background. Flush the
+                // pending paint for the entire small card on show only.
+                Invalidate(true);
+                Update();
+                foreach(Control child in Controls)if(child.Visible)child.Update();
+            }
             protected override bool ProcessCmdKey(ref Message msg,Keys keys){
                 if(keys==Keys.Escape){app.tray.ContextMenuStrip.Close();return true;}
                 if(keys==Keys.Tab || keys==(Keys.Tab|Keys.Shift) || keys==Keys.Right || keys==Keys.Left) {
