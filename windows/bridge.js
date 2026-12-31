@@ -19,10 +19,10 @@
     html[data-mac][data-mini] header{left:18px!important}
     html[data-mini] :is(.logo,#current,#ribbon,#progress,#quickTimer,#afterSession,#allModes,#full,#cinema,#saveSounds,#exitHint){display:none!important}
     html[data-mini] header,html[data-mini] footer,html[data-mini] .tools,html[data-mini] .volume,html[data-mini] .transport{opacity:1!important;pointer-events:auto!important;transform:none!important;visibility:visible!important}
-    html[data-mini] header{position:fixed!important;inset:5px 8px auto 16px!important;display:flex!important;align-items:center!important;gap:8px!important;z-index:4;isolation:isolate}
-    html[data-mini] header:before{content:"";position:absolute;z-index:-1;inset:-5px -8px -10px -16px;background:linear-gradient(#000c,#0009 55%,transparent);pointer-events:none}
+    html[data-mini] header{position:fixed!important;inset:9px 10px auto 18px!important;display:flex!important;align-items:center!important;gap:8px!important;z-index:4;isolation:isolate}
+    html[data-mini] header:before{content:"";position:absolute;z-index:-1;inset:-9px -10px -10px -18px;background:linear-gradient(#000c,#0009 55%,transparent);pointer-events:none}
     #miniCaption,#miniPin,#miniReturn{display:none}
-    html[data-mini] #miniCaption{padding:0;height:42px;border-radius:6px;opacity:1;color:white}
+    html[data-mini] #miniCaption{padding:0;height:44px;border-radius:10px;opacity:1;color:white}
     #miniCaption:disabled{cursor:default}
     #miniCaption:enabled span+span:after{content:"";display:inline-block;vertical-align:3px;margin-left:8px;width:5px;height:5px;rotate:45deg;border:solid currentColor;border-width:0 1px 1px 0}
     html[data-mini] #miniCaption:enabled:is(:hover,:focus-visible) span+span{color:white}
@@ -34,28 +34,30 @@
     html[data-mini] :is(#problem,#toast) button{white-space:nowrap}
     html[data-mini] #miniCaption{display:block;flex:1;min-width:0;text-align:left;font:550 14px/1.4 Manrope,sans-serif;letter-spacing:-.02em}
     #miniCaption span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-    #miniCaption span+span{font-size:12px;font-weight:450;color:#bbb;font-variant-numeric:tabular-nums;letter-spacing:0;margin-top:2px}
+    #miniCaption span+span{font-size:12px;font-weight:450;color:#bbb;font-variant-numeric:tabular-nums;letter-spacing:0;margin-top:2px;transition:color .16s}
+    #miniCaption span+span:after{transition:translate .18s}
+    #miniCaption:is(:hover,:focus-visible) span+span:after{translate:0 1.5px}
     html[data-mini] .tools{display:flex!important;position:static!important;margin:0!important}
     html[data-mini] .tools{gap:0!important}
-    html[data-mini] :is(#miniWindow,#miniPin){display:grid!important;width:40px;height:42px}
+    html[data-mini] :is(#miniWindow,#miniPin){display:grid!important;width:42px;height:42px}
     html[data-mini] #miniPin svg{width:18px;fill:transparent;rotate:36deg;transition:rotate .32s,fill .22s,scale .18s}
     html[data-mini] #miniPin[aria-pressed=true] svg{fill:#fff3;rotate:0deg}
     html[data-mini] .volume{position:absolute!important;inset:0 10px!important;width:calc(100% - 20px)!important;margin:0!important;display:flex;justify-content:space-between;pointer-events:none!important}
     html[data-mini] .volume button{width:42px;height:44px;margin:0!important;pointer-events:auto}
     html[data-mini] #mute{margin-left:auto!important}
     html[data-mini] #next:after{display:none}
-    html[data-mini] #vol{position:absolute;display:block;bottom:43px;right:0;width:42px;height:108px;padding:12px 0;background:#111;border:1px solid #ffffff20;border-radius:21px;writing-mode:vertical-lr;direction:rtl;opacity:0;transition:opacity .18s,translate .18s;translate:0 4px;pointer-events:none}
+    html[data-mini] #vol{position:absolute;display:block;bottom:43px;right:0;width:42px;height:108px;padding:12px 0;background:black;border:1px solid #ffffff36;border-radius:21px;writing-mode:vertical-lr;direction:rtl;opacity:0;transition:opacity .16s,translate .22s cubic-bezier(.18,.8,.24,1);translate:0 4px;pointer-events:none}
     html[data-mini] #vol::-webkit-slider-runnable-track{width:2px;height:100%;background:linear-gradient(to top,white var(--v),#555 var(--v))}
     html[data-mini] #vol::-webkit-slider-thumb{margin:0 0 0 -4px}
     html[data-mini] .volume:has(#mute:hover,#vol:hover,#vol:focus-visible,#vol:active) #vol{opacity:1;translate:0;pointer-events:auto}
-    html[data-mini] #volumePct{display:block;position:absolute;bottom:160px;right:0!important;translate:0;width:42px;text-align:center;background:#000b;border-radius:8px;line-height:20px}
+    html[data-mini] #volumePct{display:block;position:absolute;bottom:160px;right:0!important;translate:0;width:42px;text-align:center;background:black;border-radius:8px;line-height:20px}
     html[data-mini] .transport{z-index:4}
     html[data-mini] .transport button:not(#play){width:42px}
-    @media(prefers-reduced-motion:reduce){html[data-mini] :is(#miniPin svg,#miniReturn svg,#vol){transition:none}}
-    html[data-mini] footer{position:fixed!important;inset:auto 0 10px!important;width:100%!important;padding:0!important;display:flex!important;justify-content:center!important}
+    @media(prefers-reduced-motion:reduce){html[data-mini] :is(#miniPin svg,#miniReturn svg,#miniCaption span,#miniCaption span+span:after,#vol){transition:none;translate:none}}
+    html[data-mini] footer{position:fixed!important;inset:auto 0 14px!important;width:100%!important;padding:0!important;display:flex!important;justify-content:center!important}
     html[data-mini] .transport{display:flex!important;gap:10px!important;position:static!important}
     html[data-mini] #play{width:44px!important;height:44px!important}
-    html[data-mini] #stageBounds{inset:50px 20px 62px!important}
+    html[data-mini] #stageBounds{inset:56px 20px 68px!important}
   `
   document.head.append(style)
   // Mirror the player's text, including the frozen time on pause. Never run

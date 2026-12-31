@@ -50,7 +50,7 @@ const miniPlayer=(()=>{
   if(refs.pendingAudio!==pending){refs.pendingAudio=pending;button.setAttribute('aria-busy',String(pending))}
   if(refs.playing!==playing){
    refs.playing=playing
-   button.innerHTML=room.icon(playing?'pause':'play')
+   button.classList.toggle('playing',playing)
   }
  }
  // Use one animation clock. The auxiliary window owns it only when the
@@ -121,17 +121,28 @@ const miniPlayer=(()=>{
   style.textContent=`
    *{box-sizing:border-box}body{margin:0;color:white;background:black;display:flex;flex-direction:column;align-items:center;height:100dvh;font:14px system-ui}
    canvas{width:100%;min-height:0;flex:1}
-   section{--edge:14px;--gap:6px;--size:36px;display:flex;align-items:center;width:100%;gap:var(--gap);padding:9px var(--edge) 13px;position:relative}
+   section{--edge:14px;--gap:5px;--size:40px;display:flex;align-items:center;width:100%;gap:var(--gap);padding:9px var(--edge) 13px;position:relative}
    section[data-clock]::before{content:"";position:absolute;inset:0 var(--edge) auto;height:1px;background:linear-gradient(90deg,#ddd var(--elapsed),#303030 var(--elapsed))}
    div{flex:1;min-width:0;letter-spacing:-.015em}
    strong,small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-   strong{font-weight:500}small{font-size:12px;color:#aaa;margin-top:3px;font-variant-numeric:tabular-nums}
-   button{flex:none;display:grid;place-items:center;cursor:pointer;border:0;background:transparent;color:#bbb;width:var(--size);height:var(--size);border-radius:50%;padding:0}
+   strong{font-weight:540}small{font-size:12px;color:#bbb;margin-top:3px;font-variant-numeric:tabular-nums}
+   button{flex:none;display:grid;place-items:center;cursor:pointer;border:0;background:transparent;color:#ccc;width:var(--size);height:var(--size);border-radius:50%;padding:0}
    button:hover{background:#1c1c1c;color:white}
-   #toggle{background:white;color:black}#toggle:hover{background:#ddd}#toggle[aria-busy=true]{background:#aaa}
+   button:active{background:#2b2b2b}
+   #toggle{background:white;color:black}
+   #toggle:hover{background:#f4f4f4;box-shadow:0 0 0 1px #f4f4f4}
+   #toggle:active{background:#d7d7d7;box-shadow:none}
+   #toggle:before,#toggle:after{content:"";grid-area:1/1;display:block;width:40%;height:40%;background:black}
+   #toggle:before{clip-path:polygon(19% 5%,58% 26%,58% 74%,19% 95%)}
+   #toggle:after{clip-path:polygon(54% 24%,99% 49%,99% 51%,54% 76%)}
+   #toggle.playing:before{clip-path:polygon(14% 9%,39% 9%,39% 91%,14% 91%)}
+   #toggle.playing:after{clip-path:polygon(61% 9%,86% 9%,86% 91%,61% 91%)}
+   #toggle[aria-busy=true]:before{clip-path:polygon(17% 19%,51% 19%,51% 81%,17% 81%)}
+   #toggle[aria-busy=true]:after{clip-path:polygon(49% 19%,83% 19%,83% 81%,49% 81%)}
+   #toggle:active:before,#toggle:active:after{scale:.92}
    svg{width:18px;height:18px}
-   button:active svg{scale:.87}button:focus-visible,input:focus-visible{outline:1px solid white;outline-offset:2px}
-   label{position:absolute;right:calc(var(--edge) + var(--gap) + var(--size));bottom:calc(12px + var(--size));width:var(--size);height:clamp(74px,100dvh - 66px,128px);padding:7px 0 10px;background:#111;border:1px solid #ffffff28;border-radius:20px;display:flex;flex-direction:column;align-items:center;gap:5px;opacity:0;translate:0 4px;pointer-events:none}
+   button:active svg{scale:.92}button:focus-visible,input:focus-visible{outline:1px solid white;outline-offset:2px}
+   label{position:absolute;right:calc(var(--edge) + var(--gap) + var(--size));bottom:calc(12px + var(--size));width:var(--size);height:clamp(74px,100dvh - 66px,128px);padding:7px 0 10px;background:#000;border:1px solid #ffffff36;border-radius:20px;display:flex;flex-direction:column;align-items:center;gap:5px;opacity:0;translate:0 4px;pointer-events:none}
    output{font:500 11px system-ui;font-variant-numeric:tabular-nums;color:#ccc}
    input{appearance:none;writing-mode:vertical-lr;direction:rtl;cursor:pointer;flex:1;min-height:0;width:100%;padding:0;margin:0;background:none;outline-offset:0;touch-action:none}
    input::-webkit-slider-runnable-track{width:2px;background:linear-gradient(to top,white var(--v),#555 var(--v))}
@@ -139,10 +150,19 @@ const miniPlayer=(()=>{
    input::-moz-range-track{width:2px;height:100%;background:linear-gradient(to top,white var(--v),#555 var(--v))}
    input::-moz-range-thumb{border:0;width:10px;height:10px;background:white}
    #sound:hover+label,label:hover,label:has(input:focus-visible,input:active){opacity:1;translate:0;pointer-events:auto}
-   @media(max-width:329px),(max-height:200px){section{--edge:9px;--gap:4px;padding-block:5px 9px}body{font-size:13px}label{bottom:calc(8px + var(--size))}}
+   @media(max-width:329px),(max-height:200px){section{--edge:9px;--size:36px;--gap:4px;padding-block:5px 9px}body{font-size:13px}label{bottom:calc(8px + var(--size))}}
    @media(max-width:279px){section{--edge:7px;--gap:2px;--size:32px}small{font-size:11px}svg{width:16px;height:16px}}
    @media(max-width:214px){section{--edge:6px;--size:30px}body{font-size:12px}}
-   @media(prefers-reduced-motion:no-preference){button{transition:background .18s,color .18s}button svg{transition:scale .15s}label{transition:opacity .15s,translate .18s}}
+   @media(prefers-reduced-motion:no-preference){
+    button{transition:background-color .18s,color .18s,box-shadow .18s}
+    button svg{transition:scale .16s}
+    #toggle:before,#toggle:after{transition:clip-path .26s cubic-bezier(.22,.72,.28,1),scale .16s}
+    label{transition:opacity .15s,translate .21s cubic-bezier(.18,.8,.24,1)}
+    input::-webkit-slider-thumb{transition:scale .16s}
+    input:is(:hover,:focus-visible)::-webkit-slider-thumb{scale:1.18}
+    input:active::-webkit-slider-thumb{scale:1.32}
+   }
+   @media(prefers-reduced-motion:reduce){label{translate:none}button:active svg,#toggle:active:before,#toggle:active:after{scale:1}}
   `
   doc.head.append(style)
   doc.body.innerHTML='<canvas aria-hidden="true"></canvas><section><div><strong></strong><small></small></div><button aria-label="К плееру">'+room.icon('expandWindow')+'</button><button id="sound"></button><label><output aria-hidden="true"></output><input type="range" aria-label="Громкость" aria-orientation="vertical"></label><button id="toggle"></button></section>'
