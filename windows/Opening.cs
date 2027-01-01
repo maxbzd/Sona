@@ -105,7 +105,11 @@ namespace Sona {
                     }
                     long elapsed=Position();
                     if(fadeAt>=0 && elapsed>=fadeAt+180){tick.Stop();done();return;}
-                    bool showing=restartAt>=0 && elapsed<restartAt+300;
+                    bool showing=restartAt>=0 && elapsed<restartAt+480;
+                    // The button stays out of hit testing while the status
+                    // moves through its future bounds. Never chase a click.
+                    if(Restart!=null && !Restart.Visible && fadeAt<0 && elapsed>=restartAt+240)
+                        Restart.Visible=true;
                     if(!motion && (elapsed>=3100 || Restart!=null))tick.Stop();
                     else if(!motion)tick.Interval=(int)(3100-elapsed)+1;
                     else if(fadeAt>=0 || showing)tick.Interval=15;
@@ -113,12 +117,15 @@ namespace Sona {
                     else if(elapsed>3450)tick.Interval=50;
                     else tick.Interval=15;
                     if(Restart!=null && (showing || fadeAt>=0))Restart.Invalidate();
-                    Invalidate(new Rectangle((Width-(int)(310*s))/2,(Height-(int)(128*s))/2,(int)(310*s),(int)(156*s)));
+                    Invalidate(new Rectangle((Width-(int)(310*s))/2,(Height-(int)(176*s))/2,(int)(310*s),(int)(176*s)));
                 };
             }
-            float CentreY=>Math.Min(Height*.5f,Height-142*s);
-            double OpacityAt(long ms)=>fadeAt<0?1:1-Math.Min(1,Math.Max(0,ms-fadeAt)/180d);
-            double Delayed(long ms)=>restartAt<0?0:!motion?1:Math.Min(1,Math.Max(0,ms-restartAt)/280d);
+            static double Ease(double t) {
+                t=Math.Min(1,Math.Max(0,t));
+                return t*t*(3-2*t);
+            }
+            double OpacityAt(long ms)=>fadeAt<0?1:1-Ease((ms-fadeAt)/180d);
+            double Delayed(long ms)=>restartAt<0?0:!motion?1:Ease((ms-restartAt)/320d);
 
             // Only allocate the extra control after a real delay. Changing
             // the caption or moving the pointer never resizes the target.
@@ -137,7 +144,7 @@ namespace Sona {
                     var key=new Surface("",label,Again){Cursor=Cursors.Hand,Text=label};
                     key.DrawContent=(g,level)=>{
                         long ms=Position();
-                        double light=OpacityAt(ms)*Delayed(ms);
+                        double light=OpacityAt(ms)*(motion?Ease((ms-restartAt-240)/180d):1);
                         Color Grey(double n)=>Ink.Grey((int)(n*light));
                         var box=new RectangleF(s,s,key.Width-2*s,key.Height-2*s);
                         Ink.Fill(g,Grey(key.Focused&&ShowFocusCues?235:60+60*level),box,box.Height/2);
@@ -148,7 +155,10 @@ namespace Sona {
                     };
                     Restart=key;
                 }
-                void Place()=>Restart.SetBounds((int)((Width-176*s)*.5f),(int)(CentreY+87*s),(int)(176*s),(int)(44*s));
+                // The final stack extends 77 logical px either side of the
+                // centre, including in the smallest permitted player window.
+                void Place()=>Restart.SetBounds((int)((Width-176*s)*.5f),(int)(Height*.5f+33*s),(int)(176*s),(int)(44*s));
+                Restart.Visible=!motion;
                 Place();
                 Resize+=(_,e)=>Place();
                 Controls.Add(Restart);
@@ -192,7 +202,11 @@ namespace Sona {
                 double t=animate?Math.Min(ms/680d,1):1;
                 double alpha=OpacityAt(ms);
                 double pose=t*t*(3-2*t);
-                float x=Width*.5f,y=CentreY;
+                // Centre the first mark in the whole window, including the
+                // title bar. Only lift it when the extra action needs space.
+                float lift=restartAt<0?0:animate?(float)Ease((ms-restartAt)/240d):1;
+                float frame=(Parent?.Padding.Top??0)*.5f;
+                float x=Width*.5f,y=Height*.5f-frame-(54*s-frame)*lift;
                 if(pose<1)Ink.Mark(g,x-74*s,y-23*s,46*s,Ink.Grey((int)(78*alpha*(1-pose))));
                 Ink.Mark(g,x-74*s,y-23*s,46*s,Ink.Grey((int)(255*alpha)),pose);
                 Ink.Word(g,x-6*s,y-s,word,Ink.Grey((int)((142+113*pose)*alpha)));

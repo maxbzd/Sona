@@ -170,7 +170,8 @@ namespace Sona {
 
         void CheckSlowInk(Opening cover,string name) {
             var key=cover.Restart;
-            if(!cover.ClientRectangle.Contains(key.Bounds))throw new Exception("Hidden restart");
+            if(!cover.ClientRectangle.Contains(key.Bounds) || cover.Height-key.Bottom<Px(36))
+                throw new Exception("Clipped launch controls");
             CheckPointer(key);
             DwmFlush();
             Snap(this,name);

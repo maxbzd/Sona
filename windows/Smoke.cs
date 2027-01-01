@@ -22,8 +22,8 @@ namespace Sona {
             try {
                 await Until(()=>pauseController==null,"delayed controller");
                 if(restart)LoadingTimeout(this,EventArgs.Empty);
-                await Until(()=>cover.Restart!=null || recovery!=null,"slow launch choice");
-                await Task.Delay(380);
+                await Until(()=>cover.Restart?.Visible==true || recovery!=null,"slow launch choice");
+                await Task.Delay(250);
                 if(ready || cover!=opening || recovery!=null || !cover.Restart.Visible || guard.Enabled)
                     throw new Exception("A slow controller was treated as a failed navigation");
                 if(restart) {
