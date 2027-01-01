@@ -40,6 +40,56 @@ enum Identity {
     }
 }
 
+// Native NSButton tracking, key focus and accessibility, with an outline for
+// an optional restart and a filled action only on a real load error.
+final class LaunchAction: NSButton {
+    var primary = false
+    private var region: NSTrackingArea?
+    @objc dynamic var emphasis: CGFloat = 0 { didSet { needsDisplay = true } }
+    override class func defaultAnimation(forKey key: NSAnimatablePropertyKey) -> Any? {
+        if key == #keyPath(LaunchAction.emphasis) { return CABasicAnimation() }
+        return super.defaultAnimation(forKey: key)
+    }
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let region { removeTrackingArea(region) }
+        let area = NSTrackingArea(rect:.zero, options:[.activeInActiveApp,.inVisibleRect,.mouseEnteredAndExited], owner:self, userInfo:nil)
+        addTrackingArea(area)
+        region = area
+    }
+    override func mouseEntered(with event: NSEvent) { tint(1) }
+    override func mouseExited(with event: NSEvent) { tint(0) }
+    private func tint(_ target: CGFloat) {
+        guard Identity.motion else { emphasis = target; return }
+        NSAnimationContext.runAnimationGroup { c in
+            c.duration = 0.15
+            c.timingFunction = CAMediaTimingFunction(name:.easeOut)
+            animator().emphasis = target
+        }
+    }
+    private var pill: NSBezierPath {
+        NSBezierPath(roundedRect:bounds.insetBy(dx:1,dy:1),xRadius:bounds.height/2,yRadius:bounds.height/2)
+    }
+    override func drawFocusRingMask() { pill.fill() }
+    override func draw(_ dirtyRect: NSRect) {
+        let pressed = cell?.isHighlighted == true
+        let contrast = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
+        let level: CGFloat = pressed ? 1 : emphasis * 0.55
+        NSColor(white:primary ? 1 - level * 0.16 : level * 0.21, alpha:1).setFill()
+        pill.fill()
+        if !primary {
+            NSColor(white:contrast ? 0.94 : 0.31 + level * 0.38, alpha:1).setStroke()
+            pill.stroke()
+        }
+        let attr: [NSAttributedString.Key:Any] = [
+            .foregroundColor:primary ? NSColor.black : NSColor.white,
+            .font:NSFont.systemFont(ofSize:14,weight:.medium)
+        ]
+        let size = (title as NSString).size(withAttributes:attr)
+        (title as NSString).draw(at:.init(x:bounds.midX-size.width/2,y:bounds.midY-size.height/2), withAttributes:attr)
+    }
+}
+
 // Animated by Core Animation while WebKit parses the first document.
 // No frame loop, no second player, and no animation when Reduce Motion is on.
 final class Welcome: NSView {
@@ -47,7 +97,7 @@ final class Welcome: NSView {
     let symbol = CALayer()
     let title = NSTextField(labelWithString: "")
     let message = NSTextField(wrappingLabelWithString: "")
-    let retry = NSButton(title: "Повторить", target: nil, action: nil)
+    let retry = LaunchAction(title: "Повторить", target: nil, action: nil)
     var again: (() -> Void)?
     init(frame: CGRect, error: String? = nil) {
         super.init(frame: frame)
@@ -79,33 +129,78 @@ final class Welcome: NSView {
             .foregroundColor: NSColor.white, .font: NSFont.systemFont(ofSize: 17, weight: .semibold), .kern: 7.5
         ])
         title.sizeToFit()
+        title.wantsLayer = true
         addSubview(title)
-        if let text = error {
-            message.stringValue = text
-            message.textColor = NSColor(white: 0.76, alpha: 1)
-            message.alignment = .center
-            message.font = .systemFont(ofSize: 14)
-            addSubview(message)
-            retry.bezelStyle = .rounded
-            retry.controlSize = .large
-            retry.target = self
-            retry.action = #selector(reload)
-            retry.keyEquivalent = "\r"
-            addSubview(retry)
-        }
+        if let text = error { present(text, action:true, failure:true) }
     }
     required init?(coder: NSCoder) { fatalError("No archive") }
     @objc private func reload() { again?() }
+
+    func waiting(restart: Bool) {
+        guard retry.superview == nil, restart || message.superview == nil else { return }
+        present(restart ? "Запуск идёт дольше обычного" : "Загружаем плеер", action:restart, failure:false)
+    }
+    private func present(_ text: String, action: Bool, failure: Bool) {
+        let animate = !failure && Identity.motion && window?.isVisible == true
+        let previousMark = symbol.position
+        let previousTitle = title.layer?.position
+        message.stringValue = text
+        if message.superview == nil {
+            message.wantsLayer = true
+            message.textColor = NSColor(white:0.76,alpha:1)
+            message.alignment = .center
+            message.font = .systemFont(ofSize:14)
+            addSubview(message)
+        }
+        if action {
+            retry.title = failure ? "Повторить" : "Повторить запуск"
+            retry.primary = failure
+            retry.isBordered = false
+            retry.wantsLayer = true
+            retry.target = self
+            retry.action = #selector(reload)
+            if failure { retry.keyEquivalent = "\r" }
+            addSubview(retry)
+        }
+        needsLayout = true
+        layoutSubtreeIfNeeded()
+        guard animate else { return }
+        // Both layers share one curve. The action itself is a fixed hit
+        // target, even if the window is resized during the reveal.
+        let lift = CABasicAnimation(keyPath:"position")
+        lift.duration = 0.27
+        lift.timingFunction = CAMediaTimingFunction(name:.easeInEaseOut)
+        lift.fromValue = previousMark
+        lift.toValue = symbol.position
+        symbol.add(lift,forKey:"lift")
+        if let position = previousTitle, let ink = title.layer {
+            lift.fromValue = position
+            lift.toValue = ink.position
+            ink.add(lift,forKey:"lift")
+        }
+        let fade = CABasicAnimation(keyPath:"opacity")
+        fade.fromValue = 0
+        fade.toValue = 1
+        fade.duration = 0.29
+        fade.timingFunction = CAMediaTimingFunction(name:.easeIn)
+        message.layer?.add(fade,forKey:"appear")
+        if action { retry.layer?.add(fade,forKey:"appear") }
+    }
     override func layout() {
         super.layout()
-        let center = NSPoint(x: bounds.midX, y: bounds.midY - (retry.superview == nil ? 0 : 55))
+        let hint = message.superview != nil
+        let action = retry.superview != nil
+        let width = max(1,min(365,bounds.width-36))
+        let size = NSRect(x:0,y:0,width:width,height:200)
+        let height = hint ? ceil(message.cell?.cellSize(forBounds:size).height ?? 20) : 0
+        let lower = action ? max(86,36+height+18) + 44 : hint ? 36+height : 23
+        let center = NSPoint(x:bounds.midX,y:bounds.midY-(lower-23)/2)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        symbol.position = NSPoint(x: center.x-51, y: center.y)
+        symbol.position = NSPoint(x:center.x-51,y:center.y)
         CATransaction.commit()
-        title.setFrameOrigin(NSPoint(x: center.x-15, y: center.y-title.frame.height/2))
-        let width = min(365, bounds.width - 36)
-        message.frame = NSRect(x: center.x-width/2, y: center.y+29, width: width, height: 60)
-        retry.frame = NSRect(x: center.x-75, y: center.y+105, width: 150, height: 46)
+        title.setFrameOrigin(NSPoint(x:center.x-15,y:center.y-title.frame.height/2))
+        if hint { message.frame = NSRect(x:center.x-width/2,y:center.y+36,width:width,height:height) }
+        if action { retry.frame = NSRect(x:center.x-90,y:center.y+lower-44,width:180,height:44) }
     }
 }

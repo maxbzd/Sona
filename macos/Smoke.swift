@@ -8,8 +8,8 @@ extension Sona {
         if !condition { throw Failure.test(name) }
     }
     private func pauseFor(_ ms: UInt64) async throws { try await Task.sleep(nanoseconds: ms*1_000_000) }
-    @MainActor private func until(_ stage: String, _ check: () -> Bool) async throws {
-        for _ in 0..<150 {
+    @MainActor private func until(_ stage: String, attempts: Int = 150, _ check: () -> Bool) async throws {
+        for _ in 0..<attempts {
             if check() { return }
             try await pauseFor(120)
         }
@@ -64,6 +64,46 @@ extension Sona {
         NSApp.postEvent(up, atStart:true)
         strip.sendEvent(down)
         try verify(NSApp.keyWindow === keyBefore && !strip.isKeyWindow,"widget took keyboard focus")
+    }
+    // Pause the handoff after both messages from a real WKWebView.
+    // The watchdog must leave the page intact until an explicit restart.
+    @MainActor private func slowLaunch(restart: Bool) async throws {
+        holdHandoff = true
+        begin()
+        guard let cover = welcome, let page = view else { throw Failure.test("no loading view") }
+        try await until("hold painted web view") { waitingForHandoff }
+        let original = window.frame
+        if restart {
+            window.setContentSize(window.contentMinSize)
+            offerRestart()
+        } else {
+            try await until("startup hint") { cover.message.superview === cover }
+            try await pauseFor(400)
+            try png(cover,"loading")
+        }
+        try await until("late reply", attempts:220) { cover.retry.superview === cover }
+        try await pauseFor(450)
+        try verify(welcome === cover && view === page && !model.ready && !model.fault, "late launch discarded")
+        let box = cover.retry.frame
+        try verify(cover.bounds.contains(box) && cover.bounds.maxY-box.maxY >= 35, "clipped retry")
+        try verify(box.minY-cover.message.frame.maxY >= 15, "crowded retry")
+        try verify(cover.hitTest(NSPoint(x:box.midX,y:box.midY)) === cover.retry, "blocked retry button")
+        try png(cover,restart ? "waiting-small" : "waiting")
+        if restart {
+            holdHandoff = false
+            cover.retry.performClick(nil)
+            try verify(view !== page && page.superview == nil, "stale WKWebView retained")
+            window.setFrame(original, display:true)
+        } else {
+            finishHeldLaunch()
+        }
+        try await until("slow launch completed") { model.ready && !model.playing && welcome == nil }
+        try verify((view !== page) == restart, "unexpected WKWebView replacement")
+        // A callback from the old layer must not replace a ready player.
+        let current = view
+        cover.again?()
+        try verify(current === view && model.ready && !model.fault, "stale retry")
+        try await js("!playing && !!window.sonaStage")
     }
     @MainActor func smoke() async {
         do {
@@ -198,9 +238,12 @@ extension Sona {
             try await js("!playing && !document.hidden")
             try verify(widget === last && last.isVisible && model.pinned,"reopen closed the widget")
             act("hold")
-            failed("Проверка восстановления")
+            failed("Не удалось загрузить Sona. Проверьте подключение.")
             try verify(!model.ready && model.fault,"recovery")
-            begin()
+            guard let problem = welcome else { throw Failure.test("no recovery screen") }
+            try await pauseFor(240)
+            try png(problem,"recovery")
+            problem.retry.performClick(nil)
             try await until("retry"){ model.ready && !model.playing && welcome == nil }
             // The site is normally served by the installed service worker.
             // Exercise an empty cache / provisional network failure as well.
@@ -211,7 +254,9 @@ extension Sona {
             try await until("offline retry"){ model.ready && !model.playing && welcome == nil }
             try verify(localEntry, "network failure should use the bundled player")
             try await js("typeof selectMode==='function' && !playing")
-            print("PASS WKWebView launch \(milliseconds) ms, timer, mode, volume, 528 Hz, menu reversal, mini, pin, independent widget, click, wheel, trackpad, modal, pause, reopen, retry, position, offline fallback.")
+            try await slowLaunch(restart:false)
+            try await slowLaunch(restart:true)
+            print("PASS WKWebView launch \(milliseconds) ms, timer, mode, volume, 528 Hz, menu reversal, mini, pin, independent widget, click, wheel, trackpad, modal, pause, reopen, retry, position, offline fallback, delayed handoff and manual restart.")
             exit(0)
         } catch {
             print("FAIL \(error)")

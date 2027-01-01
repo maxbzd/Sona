@@ -117,7 +117,10 @@ final class Sona: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
         guard let content = window.contentView else { return }
         welcome?.removeFromSuperview()
         let cover = Welcome(frame: content.bounds, error: message)
-        cover.again = { [weak self] in self?.begin() }
+        cover.again = { [weak self, weak cover] in
+            guard let self, let cover, self.welcome === cover, !self.model.ready, !self.closing else { return }
+            self.begin()
+        }
         welcome = cover
         content.addSubview(cover, positioned: .above, relativeTo: nil)
         showTime = ProcessInfo.processInfo.systemUptime
@@ -161,16 +164,22 @@ final class Sona: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
         web.allowsBackForwardNavigationGestures = false
         view = web
         host.addSubview(web, positioned: .below, relativeTo: welcome)
-        let guardLoad = DispatchWorkItem { [weak self] in
-            guard let self, self.opening == ticket && !self.model.ready else { return }
-            self.failed("Плеер не ответил вовремя. Проверьте подключение и повторите попытку.")
+        DispatchQueue.main.asyncAfter(deadline:.now()+3.1) { [weak self] in
+            self?.showProgress(ticket, restart:false)
         }
+        let guardLoad = DispatchWorkItem { [weak self] in self?.showProgress(ticket, restart:true) }
         watchdog = guardLoad
         DispatchQueue.main.asyncAfter(deadline: .now()+20, execute: guardLoad)
         // A single packaged document covers first launch, including offline.
         // Normal loads then use the same HTTPS service worker as the website.
         if UserDefaults.standard.string(forKey:"shell") != build && loadBundle() { return }
         loadSite()
+    }
+    // Elapsed time alone cannot distinguish a slow WebKit profile from
+    // a failed load. The original web view can still present its first paint.
+    private func showProgress(_ ticket: Int, restart: Bool) {
+        guard !closing, opening == ticket, !model.ready, lastFailure.isEmpty else { return }
+        welcome?.waiting(restart:restart)
     }
     private func loadBundle() -> Bool {
         guard !triedBundle, let url = Bundle.main.url(forResource: "player", withExtension: "html"),
@@ -232,6 +241,10 @@ final class Sona: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
         self.webView(webView,didFail:navigation,withError:error)
     }
 #if SONA_SMOKE
+    var holdHandoff = false
+    var waitingForHandoff: Bool { installed && painted && !model.ready }
+    func offerRestart() { showProgress(opening,restart:true) }
+    func finishHeldLaunch() { holdHandoff = false; handoff() }
     func simulateOffline() {
         webView(view, didFailProvisionalNavigation: navigating, withError: URLError(.notConnectedToInternet))
     }
@@ -254,7 +267,11 @@ final class Sona: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigatio
     }
     private func handoff() {
         guard installed, painted, !model.ready else { return }
+#if SONA_SMOKE
+        if holdHandoff { return }
+#endif
         model.ready = true
+        welcome?.again = nil
         watchdog?.cancel()
         UserDefaults.standard.set(build,forKey:"shell")
         refreshItem()
