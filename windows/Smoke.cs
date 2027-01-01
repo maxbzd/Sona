@@ -28,13 +28,17 @@ namespace Sona {
                     throw new Exception("A slow controller was treated as a failed navigation");
                 if(restart) {
                     var size=Size;
+                    // Size changes window bounds synchronously. CopyFromScreen
+                    // before WM_PAINT would read a corner of the previous frame.
+                    bool paintedSmall=false;
+                    cover.Paint+=(_,e)=>paintedSmall=Size==MinimumSize;
                     Size=MinimumSize;
-                    if(!cover.ClientRectangle.Contains(cover.Restart.Bounds))throw new Exception("Hidden restart");
-                    Snap(this,"waiting-small");
-                    Size=size;
+                    await Until(()=>paintedSmall,"paint after shrinking the launch window");
+                    CheckSlowInk(cover,"waiting-small");
                     cover.Restart.PerformClick();
+                    Size=size;
                     if(browser==view || !view.IsDisposed)throw new Exception("Stale controller retained");
-                } else Snap(this,"waiting");
+                } else CheckSlowInk(cover,"waiting");
             } finally { gate.TrySetResult(true); }
             await Until(()=>ready && opening==null && recovery==null,"finish delayed startup");
             if((browser==view)==restart || !cover.IsDisposed || guard.Enabled)

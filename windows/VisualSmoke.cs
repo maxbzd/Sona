@@ -168,6 +168,27 @@ namespace Sona {
         [DllImport("dwmapi.dll")]
         static extern int DwmFlush();
 
+        void CheckSlowInk(Opening cover,string name) {
+            var key=cover.Restart;
+            if(!cover.ClientRectangle.Contains(key.Bounds))throw new Exception("Hidden restart");
+            CheckPointer(key);
+            DwmFlush();
+            Snap(this,name);
+            var box=RectangleToClient(key.RectangleToScreen(key.ClientRectangle));
+            using(var frame=new Bitmap(Path.Combine("visual",name+".png"))) {
+                // Distinguish the label from the outline. Also check the
+                // wordmark and status separately to catch missing layers.
+                int Ink(int from,int to,int margin) {
+                    int light=0;
+                    for(int y=box.Top+Px(from);y<box.Top+Px(to);y++)
+                        for(int x=box.Left+Px(margin);x<box.Right-Px(margin);x++)
+                            if(frame.GetPixel(x,y).R>=112)light++;
+                    return light;
+                }
+                if(Ink(-115,-59,0)<70 || Ink(-52,-21,0)<50 || Ink(8,36,16)<55)
+                    throw new Exception("Incomplete launch presentation in "+name);
+            }
+        }
         static void CheckPlayInk(Bitmap frame, Surface button) {
             // Test the presented pixels. A clickable child HWND can still
             // show the player behind it if it missed the first composition.
