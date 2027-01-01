@@ -87,8 +87,12 @@ extension Sona {
         let box = cover.retry.frame
         try verify(cover.bounds.contains(box) && cover.bounds.maxY-box.maxY >= 35, "clipped retry")
         try verify(box.minY-cover.message.frame.maxY >= 15, "crowded retry")
-        try verify(cover.hitTest(NSPoint(x:box.midX,y:box.midY)) === cover.retry, "blocked retry button")
         try png(cover,restart ? "waiting-small" : "waiting")
+        // hitTest takes the receiver's superview coordinates. Welcome is
+        // flipped, while the window content is in AppKit coordinates.
+        guard let host = window.contentView else { throw Failure.test("no content") }
+        let point = cover.convert(NSPoint(x:box.midX,y:box.midY),to:host.superview)
+        try verify(host.hitTest(point) === cover.retry, "blocked retry button")
         if restart {
             holdHandoff = false
             cover.retry.performClick(nil)
