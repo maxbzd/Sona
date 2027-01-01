@@ -2,12 +2,12 @@
 // documents separate because their relative resource paths differ.
 const base=self.registration.scope
 const prefix='sona-shell:'+base+':'
-const version=prefix+'6173d8e7a578c2fd2a05'
+const version=prefix+'ae40a90dd88004fd4670'
 const absolute=path=>new URL(path,base).href
 const pages=new Map(['','design/'].flatMap(path=>[
  [absolute(path),absolute(path)], [absolute(path+'index.html'),absolute(path)]
 ]))
-const shell=new Map(Object.entries({"":"sha256-H/FpuB7e6+B8IYT80F5GBYr+5xxLMXxl9Xax4uKRFEc=","design/":"sha256-DPBKE+cmuVlHHvgYL/OnbfYMFvxJv/dh6BDTU/QBxqU=","design/sona.svg":"sha256-f0GBpCjO2R1XZT6S/JPXphcieB/wqnWvrKsLkbkfwg8=","offline.json":"sha256-e7H/eoxkbrrZB4eKckjoovkVCK+SQgR8aBldXhIj3+I=","manifest.webmanifest":"sha256-FGTSbxZxZ0x6vne5HP8gZkk61Ftpe5DJE6z5ZdaBvFE=","sona-192.png":"sha256-d6V4WCftNDwmtMpJDjfaEl9TkgisvP6YitvZlcHWwsc=","sona-512.png":"sha256-3/uLN2PqgfcBrOqs2yzYNM56QYvZM0NcaV3Batdlnik=","sona-mask.png":"sha256-/8Mvdxo1CMcNqNBAB5vGyivZHSj3wpwtRFJaO+hefGI="}).map(([path,hash])=>[absolute(path),hash]))
+const shell=new Map(Object.entries({"":"sha256-k3UujH1ONrnq5z4kZDuAK24oYzrTbt4Ja34w8wQ/HuY=","design/":"sha256-C2vjW+2YHyWlM/Zq6ubvV97e2Kev+7V/cJg8qj6TjW4=","design/sona.svg":"sha256-f0GBpCjO2R1XZT6S/JPXphcieB/wqnWvrKsLkbkfwg8=","offline.json":"sha256-e7H/eoxkbrrZB4eKckjoovkVCK+SQgR8aBldXhIj3+I=","manifest.webmanifest":"sha256-FGTSbxZxZ0x6vne5HP8gZkk61Ftpe5DJE6z5ZdaBvFE=","sona-192.png":"sha256-d6V4WCftNDwmtMpJDjfaEl9TkgisvP6YitvZlcHWwsc=","sona-512.png":"sha256-3/uLN2PqgfcBrOqs2yzYNM56QYvZM0NcaV3Batdlnik=","sona-mask.png":"sha256-/8Mvdxo1CMcNqNBAB5vGyivZHSj3wpwtRFJaO+hefGI="}).map(([path,hash])=>[absolute(path),hash]))
 self.addEventListener('install',event=>event.waitUntil((async()=>{
  const cache=await caches.open(version)
  try{

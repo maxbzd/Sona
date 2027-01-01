@@ -5,6 +5,14 @@ const play=$('play'),seek=$('seek'),canvas=document.querySelector('canvas')
 const fmt=t=>new Date(Math.floor(t)*1000).toISOString().slice(11,19)
 const buttons=id=>[...$(id).querySelectorAll('button')]
 const select=(id,value)=>buttons(id).forEach(b=>b.setAttribute('aria-pressed',b.value===String(value)))
+const reduced=matchMedia('(prefers-reduced-motion: reduce)')
+function reveal(element,start=.42,y=3){
+  if(reduced.matches||document.hidden||!element.animate)return
+  // Rapid selections should replace a transition rather than queue them.
+  element.getAnimations().forEach(a=>{if(a.id==='reveal')a.cancel()})
+  element.animate([{opacity:start,translate:'0 '+y+'px'},{opacity:1,translate:'0 0'}],
+    {id:'reveal',duration:225,easing:'cubic-bezier(.18,.8,.24,1)'})
+}
 const random=()=>crypto.getRandomValues(new Uint32Array(1))[0]
 const storeKey='sona.lab.v2'
 let trials=[],trial,data,chart='map',timer,scrub,firstHeard,active,mark,targets,pausedError=''
@@ -202,19 +210,33 @@ function vote(){
     !targets.length?'Планы совпали. Попробуйте другую пару.':ok?'Выбор откроет названия версий.':
     remaining?'Теперь послушайте вариант '+remaining+' в месте, где записи различаются.':'Перейдите к различию и послушайте по секунде A и B.'
 }
-function notes(){
+function notes(added){
   $('count').textContent=trial.notes.length||''
   const ul=document.querySelector('ul')
-  ul.replaceChildren()
-  for(const n of [...trial.notes].sort((a,b)=>a.time-b.time)){
+  const ordered=[...trial.notes].sort((a,b)=>a.time-b.time)
+  const retained=new Set(ordered)
+  for(const li of [...ul.children])if(!retained.has(li.note))li.remove()
+  for(const [i,n] of ordered.entries()){
+    // Existing rows keep focus and never replay an entrance animation.
+    if(ul.children[i]?.note===n)continue
     const li=document.createElement('li'),text=document.createElement('span')
+    li.note=n
     const at=document.createElement('button'),del=document.createElement('button')
     at.textContent=fmt(n.time)+' · '+'AB'[n.side]
     at.onclick=()=>{focusSide(n.side);seekTo(n.time)}
     text.textContent=n.text
     del.textContent='×';del.setAttribute('aria-label','Удалить заметку')
-    del.onclick=()=>{trial.notes.splice(trial.notes.indexOf(n),1);save();notes();draw()}
-    li.append(at,text,del);ul.append(li)
+    del.onclick=()=>{
+      const next=li.nextElementSibling||li.previousElementSibling
+      const restore=del.matches(':focus-visible')
+      trial.notes.splice(trial.notes.indexOf(n),1)
+      save();notes();draw()
+      if(next)reveal(next,.82,-4)
+      if(restore)(next?.firstElementChild||$('note')).focus({preventScroll:true})
+    }
+    li.append(at,text,del)
+    ul.insertBefore(li,ul.children[i]||null)
+    if(n===added)reveal(li,.16,5)
   }
 }
 function change(mode,duration,fresh=false,prior){
@@ -251,6 +273,7 @@ function change(mode,duration,fresh=false,prior){
   chartMode('map')
 }
 function chartMode(value){
+  if(value!==chart)reveal(canvas,.52,0)
   chart=value;select('charts',chart)
   $('needle').hidden=seek.hidden=chart!=='map'
   $('hover').hidden=true
@@ -346,6 +369,7 @@ async function init(){
   $('volume').oninput=()=>{
     const v=+$('volume').value
     if(v)vol=v
+    $('volume').style.setProperty('--v',v+'%')
     deck.setVolume(v/100)
     $('mute').setAttribute('aria-pressed',!v)
     $('mute').setAttribute('aria-label',v?'Выключить звук':'Включить звук')
@@ -360,9 +384,10 @@ async function init(){
   document.querySelector('form').onsubmit=e=>{
     e.preventDefault()
     if(!mark||!note.value.trim())return
-    trial.notes.push({...mark,text:note.value.trim()})
+    const added={...mark,text:note.value.trim()}
+    trial.notes.push(added)
     mark=null;note.value='';keepDraft();tick()
-    save();notes();draw()
+    save();notes(added);draw()
   }
   $('export').onclick=()=>{
     const results=trials.map(({guided,...r})=>({...r,name:names[r.mode],adaptive:r.answer==null?null:'AB'[guided]}))
