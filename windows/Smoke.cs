@@ -8,6 +8,40 @@ namespace Sona {
     sealed partial class Player {
         readonly Stopwatch loadWatch=Stopwatch.StartNew();
         string launchTimes="";
+        TaskCompletionSource<bool> pauseController;
+
+        // Hold an actual WebView2 controller in a disposable profile. Cross
+        // the real timeout once, then force it for the explicit restart case.
+        async Task CheckDelayedLaunch(bool restart) {
+            var gate=new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            pauseController=gate;
+            ShowRecovery(Unavailable,true);
+            retry.PerformClick();
+            var view=browser;
+            var cover=opening;
+            try {
+                await Until(()=>pauseController==null,"delayed controller");
+                if(restart)LoadingTimeout(this,EventArgs.Empty);
+                await Until(()=>cover.Restart!=null || recovery!=null,"slow launch choice");
+                await Task.Delay(380);
+                if(ready || cover!=opening || recovery!=null || !cover.Restart.Visible || guard.Enabled)
+                    throw new Exception("A slow controller was treated as a failed navigation");
+                if(restart) {
+                    var size=Size;
+                    Size=MinimumSize;
+                    if(!cover.ClientRectangle.Contains(cover.Restart.Bounds))throw new Exception("Hidden restart");
+                    Snap(this,"waiting-small");
+                    Size=size;
+                    cover.Restart.PerformClick();
+                    if(browser==view || !view.IsDisposed)throw new Exception("Stale controller retained");
+                } else Snap(this,"waiting");
+            } finally { gate.TrySetResult(true); }
+            await Until(()=>ready && opening==null && recovery==null,"finish delayed startup");
+            if((browser==view)==restart || !cover.IsDisposed || guard.Enabled)
+                throw new Exception("Unexpected WebView replacement after delay");
+            await Verify("!!window.sonaStage && !playing && document.querySelectorAll('#miniCaption').length===1");
+        }
+
         void MarkLaunch(string stage){
             if(launchTimes.Contains("firstPaint="))return;
             launchTimes+=" "+stage+"="+loadWatch.ElapsedMilliseconds;
@@ -198,7 +232,9 @@ namespace Sona {
                     await Until(()=>ready && opening==null && recovery==null,"reconnect");
                     await Verify("!!window.sonaStage && !playing && document.querySelectorAll('#miniCaption').length===1");
                 }
-                System.IO.File.WriteAllText(report,"PASS frame, menu, modal, editor focus, system close, WebView2, recovery, local 528 Hz, mini, pin, volume, timer, tray, restore, suspend, widget wake."+startInfo+stats);
+                await CheckDelayedLaunch(false);
+                await CheckDelayedLaunch(true);
+                System.IO.File.WriteAllText(report,"PASS frame, menu, modal, editor focus, system close, WebView2, late controller, explicit restart, recovery, local 528 Hz, mini, pin, volume, timer, tray, restore, suspend, widget wake."+startInfo+stats);
             }catch(Exception ex){
                 System.IO.File.WriteAllText(report,ex.ToString());
             }finally{

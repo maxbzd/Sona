@@ -38,6 +38,7 @@ $previous=[ordered]@{
   '1.1.0'='c2d04669491c86ef854a06e782d446557e56dae23dedf5e2e44c2931fb84957f'
   '1.2.0'='d736c00dcb3ddf2cd895f3a6483316a7630404abf3a9e294132b5ceb8bd3e4a7'
   '1.2.1'='49cf4975301412681efd17ff7e7e00dc653f4d36e3ab2c114344db71986793f4'
+  '1.3.0'='53843fdf257ab9f0d8b842fe9925c1e5e95267123c3b181c639969efdc3fcd49'
 }
 # The interactive test left a real per-user layout in this VM's profile.
 $layout="$env:LOCALAPPDATA/Sona/window.txt"

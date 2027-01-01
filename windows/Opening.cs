@@ -40,8 +40,17 @@ namespace Sona {
         }
         void LoadingTimeout(object sender,EventArgs e){
             guard.Stop();
-            if(!disposingNow && opening!=null)
-                ShowRecovery("Загрузка заняла больше времени, чем обычно. Проверьте подключение и попробуйте ещё раз.",true);
+            // A slow first WebView2 profile is not a navigation failure.
+            // Leave this attempt alive so its first paint can still win.
+            var cover=opening;
+            if(disposingNow || cover==null || recovery!=null)return;
+            cover.OfferRestart(()=>{
+                if(disposingNow || opening!=cover || recovery!=null)return;
+                ResetPage();
+                EndOpening();
+                recoverBrowser=true;
+                RetryPage();
+            });
         }
 
         sealed class Opening : Control {
@@ -62,11 +71,14 @@ namespace Sona {
             readonly bool motion=Ink.Motion;
 #endif
             bool drawing;
+            public Button Restart { get; private set; }
+            long restartAt=-1;
             long fadeAt=-1,previous,position;
             long Position(bool paint=false){
                 // Count elapsed time, but never jump straight to the end of
                 // a stroke after cold WebView startup or a monitor change.
                 var now=time.ElapsedMilliseconds;
+                if(!motion)return now;
                 long dt=now-previous;
                 // Timer ticks may be coalesced. Cap the visible step between
                 // actual paints, even if several ticks ran before WM_PAINT.
@@ -93,12 +105,55 @@ namespace Sona {
                     }
                     long elapsed=Position();
                     if(fadeAt>=0 && elapsed>=fadeAt+180){tick.Stop();done();return;}
-                    if(fadeAt<0 && !motion && elapsed>3100)tick.Stop();
-                    else if(fadeAt<0 && (!motion || elapsed>760 && elapsed<3100))tick.Interval=120;
-                    else if(fadeAt<0 && elapsed>3450)tick.Interval=50;
+                    bool showing=restartAt>=0 && elapsed<restartAt+300;
+                    if(!motion && (elapsed>=3100 || Restart!=null))tick.Stop();
+                    else if(!motion)tick.Interval=(int)(3100-elapsed)+1;
+                    else if(fadeAt>=0 || showing)tick.Interval=15;
+                    else if(elapsed>760 && elapsed<3100)tick.Interval=120;
+                    else if(elapsed>3450)tick.Interval=50;
                     else tick.Interval=15;
+                    if(Restart!=null && (showing || fadeAt>=0))Restart.Invalidate();
                     Invalidate(new Rectangle((Width-(int)(310*s))/2,(Height-(int)(128*s))/2,(int)(310*s),(int)(156*s)));
                 };
+            }
+            float CentreY=>Math.Min(Height*.5f,Height-142*s);
+            double OpacityAt(long ms)=>fadeAt<0?1:1-Math.Min(1,Math.Max(0,ms-fadeAt)/180d);
+            double Delayed(long ms)=>restartAt<0?0:!motion?1:Math.Min(1,Math.Max(0,ms-restartAt)/280d);
+
+            // Only allocate the extra control after a real delay. Changing
+            // the caption or moving the pointer never resizes the target.
+            public void OfferRestart(Action restart) {
+                if(Restart!=null || fadeAt>=0)return;
+                StartStroke();
+                restartAt=Position();
+                const string label="Повторить запуск";
+                AccessibleRole=AccessibleRole.Grouping;
+                AccessibleDescription="Запуск идёт дольше обычного";
+                void Again(){if(fadeAt<0)restart();}
+                if(SystemInformation.HighContrast){
+                    Restart=new Button {Text=label,UseVisualStyleBackColor=true};
+                    Restart.Click+=(_,e)=>Again();
+                }else{
+                    var key=new Surface("",label,Again){Cursor=Cursors.Hand,Text=label};
+                    key.DrawContent=(g,level)=>{
+                        long ms=Position();
+                        double light=OpacityAt(ms)*Delayed(ms);
+                        Color Grey(double n)=>Ink.Grey((int)(n*light));
+                        var box=new RectangleF(s,s,key.Width-2*s,key.Height-2*s);
+                        Ink.Fill(g,Grey(key.Focused&&ShowFocusCues?235:60+60*level),box,box.Height/2);
+                        box.Inflate(-s,-s);
+                        Ink.Fill(g,Grey(36*level),box,box.Height/2);
+                        TextRenderer.DrawText(g,label,small,key.ClientRectangle,Grey(213+42*level),
+                            TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine);
+                    };
+                    Restart=key;
+                }
+                void Place()=>Restart.SetBounds((int)((Width-176*s)*.5f),(int)(CentreY+87*s),(int)(176*s),(int)(44*s));
+                Place();
+                Resize+=(_,e)=>Place();
+                Controls.Add(Restart);
+                if(motion){tick.Interval=15;tick.Start();}
+                Invalidate();
             }
             // First expose a complete dim mark. Do not start a partial stroke
             // just before the synchronous part of WebView2 initialisation.
@@ -135,16 +190,18 @@ namespace Sona {
             }
             void Draw(Graphics g,long ms,bool animate) {
                 double t=animate?Math.Min(ms/680d,1):1;
-                double alpha=fadeAt<0?1:1-Math.Min(1,Math.Max(0,ms-fadeAt)/180d);
+                double alpha=OpacityAt(ms);
                 double pose=t*t*(3-2*t);
-                float x=Width*.5f,y=Height*.5f;
+                float x=Width*.5f,y=CentreY;
                 if(pose<1)Ink.Mark(g,x-74*s,y-23*s,46*s,Ink.Grey((int)(78*alpha*(1-pose))));
                 Ink.Mark(g,x-74*s,y-23*s,46*s,Ink.Grey((int)(255*alpha)),pose);
                 Ink.Word(g,x-6*s,y-s,word,Ink.Grey((int)((142+113*pose)*alpha)));
-                if(ms>=3100) {
-                    double appear=alpha*(animate?Math.Min(1,(ms-3100)/350d):1);
-                    TextRenderer.DrawText(g,"Загружаем плеер",small,
-                        new Rectangle(0,(int)(y+36*s),Width,(int)(28*s)),Ink.Grey((int)(158*appear)),TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.PreserveGraphicsTranslateTransform);
+                if(ms>=3100 || Restart!=null) {
+                    double phase=Delayed(ms);
+                    double appear=alpha*(animate?Math.Max(phase,Math.Min(1,Math.Max(0,ms-3100)/350d)):1);
+                    double text=appear*Math.Abs(1-2*phase);
+                    TextRenderer.DrawText(g,phase<.5?"Загружаем плеер":AccessibleDescription,small,
+                        new Rectangle(0,(int)(y+36*s),Width,(int)(28*s)),Ink.Grey((int)(166*text)),TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.PreserveGraphicsTranslateTransform);
                     if(animate){
                         g.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
                         for(int i=-1;i<=1;i++){

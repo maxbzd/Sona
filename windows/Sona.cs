@@ -227,7 +227,14 @@ namespace Sona {
                 opening?.StartStroke();
                 await request;
                 MarkLaunch("controller");
-                if(Obsolete())return;
+#if SONA_SMOKE
+                if(pauseController!=null){
+                    var barrier=pauseController;
+                    pauseController=null;
+                    await barrier.Task;
+                }
+#endif
+                if(Obsolete() || recovery!=null)return;
                 var core=browser.CoreWebView2;
                 core.Settings.AreDefaultContextMenusEnabled=false;
                 core.Settings.AreDevToolsEnabled=false;
